@@ -1,4 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <!DOCTYPE html>
 <html>
 <head>
@@ -62,30 +63,58 @@
             color: #4CAF50;
             text-decoration: none;
         }
+        .inline-form {
+            display: inline;
+            margin: 0;
+        }
+        .link-button, .link-button:hover {
+            background: none;
+            border: none;
+            padding: 0;
+            width: auto;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+        .flash-error {
+            color: #721c24;
+            background-color: #f8d7da;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
+        .flash-success {
+            color: #155724;
+            background-color: #d4edda;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>Register</h1>
         
-        <% if (request.getAttribute("error") != null) { %>
-            <div class="error">${error}</div>
-        <% } %>
+        <c:if test="${not empty error}">
+            <div class="error"><c:out value="${error}"/></div>
+        </c:if>
         
         <form action="/users/register" method="post">
+            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
             <div>
                 <label for="username">Username:</label>
-                <input type="text" id="username" name="username" required>
+                <input type="text" id="username" name="username" value="<c:out value="${param.username}"/>" minlength="3" maxlength="50" required>
             </div>
             
             <div>
                 <label for="email">Email:</label>
-                <input type="email" id="email" name="email" required>
+                <input type="email" id="email" name="email" value="<c:out value="${param.email}"/>" required>
             </div>
             
             <div>
                 <label for="password">Password:</label>
-                <input type="password" id="password" name="password" required>
+                <input type="password" id="password" name="password" minlength="8" maxlength="72" required>
             </div>
             
             <div>

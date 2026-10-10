@@ -1,4 +1,5 @@
 <%@ page language="java" contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
+<%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <!DOCTYPE html>
 <html>
 <head>
@@ -66,21 +67,51 @@
             color: #4CAF50;
             text-decoration: none;
         }
+        .inline-form {
+            display: inline;
+            margin: 0;
+        }
+        .link-button, .link-button:hover {
+            background: none;
+            border: none;
+            padding: 0;
+            width: auto;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+        .flash-error {
+            color: #721c24;
+            background-color: #f8d7da;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
+        .flash-success {
+            color: #155724;
+            background-color: #d4edda;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <h1>Login</h1>
         
-        <% if (request.getAttribute("error") != null) { %>
-            <div class="error">${error}</div>
-        <% } %>
-        
-        <% if (request.getAttribute("success") != null) { %>
-            <div class="success">${success}</div>
-        <% } %>
+        <c:if test="${param.error != null}">
+            <div class="error">Invalid username or password</div>
+        </c:if>
+        <c:if test="${param.registered != null}">
+            <div class="success">Registration successful. Please login.</div>
+        </c:if>
+        <c:if test="${param.logout != null}">
+            <div class="success">You have been logged out.</div>
+        </c:if>
         
         <form action="/users/login" method="post">
+            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
             <div>
                 <label for="username">Username:</label>
                 <input type="text" id="username" name="username" required>

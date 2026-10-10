@@ -1,23 +1,21 @@
 package com.example.ecommerceApplication.interceptor;
 
-import com.example.ecommerceApplication.interceptor.AuthInterceptor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+// Authentication and authorization are handled by Spring Security (see SecurityConfig)
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    @Autowired
-    private AuthInterceptor authInterceptor;
-    
-    @Autowired
-    private LoggingInterceptor loggingInterceptor;
-    
+    private final LoggingInterceptor loggingInterceptor;
+
+    public WebConfig(LoggingInterceptor loggingInterceptor) {
+        this.loggingInterceptor = loggingInterceptor;
+    }
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-    	registry.addInterceptor(loggingInterceptor);
-        registry.addInterceptor(authInterceptor);
+        registry.addInterceptor(loggingInterceptor);
     }
 }

@@ -34,6 +34,13 @@ public class Product {
     @JoinColumn(name = "admin_id", nullable=false)
     private User admin;
 
+    // Soft delete: retired products stay referenced by past orders
+    @Column(nullable = false)
+    private boolean active = true;
+
+    @Version
+    private Long version;
+
     public Product(){
         //DEfault constructor
     }
@@ -111,5 +118,21 @@ public class Product {
 
     public void setAdmin(User admin) {
         this.admin = admin;
+    }
+
+    public boolean isActive() {
+        return active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
+    public Long getVersion() {
+        return version;
+    }
+
+    public void setVersion(Long version) {
+        this.version = version;
     }
 }

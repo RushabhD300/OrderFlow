@@ -1,192 +1,108 @@
 package com.example.ecommerceApplication.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import java.time.LocalDate;
+
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import com.example.ecommerceApplication.dao.OrderDAO;
-import com.example.ecommerceApplication.dao.ProductDAO;
-import com.example.ecommerceApplication.dao.UserDAO;
+import com.example.ecommerceApplication.dto.OrderFilter;
+import com.example.ecommerceApplication.dto.ProductRequest;
 import com.example.ecommerceApplication.model.DeliveryStatus;
 import com.example.ecommerceApplication.model.Order;
+import com.example.ecommerceApplication.model.PaymentStatus;
 import com.example.ecommerceApplication.model.Product;
 import com.example.ecommerceApplication.model.ProductType;
-import com.example.ecommerceApplication.model.Role;
-import com.example.ecommerceApplication.model.User;
+import com.example.ecommerceApplication.security.AppUserDetails;
+import com.example.ecommerceApplication.service.OrderService;
+import com.example.ecommerceApplication.service.ProductService;
 
-import jakarta.servlet.http.HttpSession;
-import java.math.BigDecimal;
-import java.util.List;
+import jakarta.validation.Valid;
 
+// Access is restricted to ADMIN by SecurityConfig
 @Controller
 @RequestMapping("/admin")
 public class AdminController {
 
-    @Autowired
-    private ProductDAO productDAO;
+    private final ProductService productService;
+    private final OrderService orderService;
 
-    @Autowired
-    private UserDAO userDAO;
-    
-    @Autowired
-    private OrderDAO orderDAO;
+    public AdminController(ProductService productService, OrderService orderService) {
+        this.productService = productService;
+        this.orderService = orderService;
+    }
 
-    // Admin dashboard
     @GetMapping("/dashboard")
-    public String dashboard(HttpSession session, Model model) {
-        // Check if user is logged in and is an admin
-        Long userId = (Long) session.getAttribute("userId");
-        Role role = (Role) session.getAttribute("role");
-
-        if (userId == null || role != Role.ADMIN) {
-            return "redirect:/users/login";
-        }
-
-        List<Product> products = productDAO.findAll();
-        model.addAttribute("products", products);
-
+    public String dashboard(Model model) {
+        model.addAttribute("products", productService.listActive());
         return "admin/dashboard";
     }
 
-    // Show product add form
     @GetMapping("/products/add")
-    public String showAddProductForm(HttpSession session, Model model) {
-        // Check if user is logged in and is an admin
-        Long userId = (Long) session.getAttribute("userId");
-        Role role = (Role) session.getAttribute("role");
-
-        if (userId == null || role != Role.ADMIN) {
-            return "redirect:/users/login";
-        }
-
+    public String showAddProductForm(Model model) {
         model.addAttribute("productTypes", ProductType.values());
-
-        return "admin/add-product";
+        return "admin/product-form";
     }
 
-    // Add a new product
     @PostMapping("/products/add")
-    public String addProduct(
-            @RequestParam String name,
-            @RequestParam String description,
-            @RequestParam ProductType type,
-            @RequestParam Integer quantity,
-            @RequestParam BigDecimal price,
-            @RequestParam String brandName,
-            HttpSession session) {
-
-        // Check if user is logged in and is an admin
-        Long userId = (Long) session.getAttribute("userId");
-        Role role = (Role) session.getAttribute("role");
-
-        if (userId == null || role != Role.ADMIN) {
-            return "redirect:/users/login";
-        }
-
-        User admin = userDAO.findById(userId);
-
-        Product product = new Product();
-        product.setName(name);
-        product.setDescription(description);
-        product.setType(type);
-        product.setQuantity(quantity);
-        product.setPrice(price);
-        product.setBrandName(brandName);
-        product.setAdmin(admin);
-
-        productDAO.save(product);
-
+    public String addProduct(@Valid @ModelAttribute ProductRequest form, @AuthenticationPrincipal AppUserDetails admin,
+            RedirectAttributes redirect) {
+        Product product = productService.create(form, admin.getId());
+        redirect.addFlashAttribute("success", product.getName() + " was added.");
         return "redirect:/admin/dashboard";
     }
 
-    // Delete a product
-    @GetMapping("/products/delete/{id}")
-    public String deleteProduct(@PathVariable Long id, HttpSession session) {
-        // Check if user is logged in and is an admin
-        Long userId = (Long) session.getAttribute("userId");
-        Role role = (Role) session.getAttribute("role");
+    @GetMapping("/products/{id}/edit")
+    public String showEditProductForm(@PathVariable Long id, Model model) {
+        model.addAttribute("product", productService.getActive(id));
+        model.addAttribute("productTypes", ProductType.values());
+        return "admin/product-form";
+    }
 
-        if (userId == null || role != Role.ADMIN) {
-            return "redirect:/users/login";
-        }
-
-        productDAO.delete(id);
-
+    @PostMapping("/products/{id}/edit")
+    public String editProduct(@PathVariable Long id, @Valid @ModelAttribute ProductRequest form,
+            @RequestParam(required = false) Long version, RedirectAttributes redirect) {
+        Product product = productService.update(id, form, version);
+        redirect.addFlashAttribute("success", product.getName() + " was updated.");
         return "redirect:/admin/dashboard";
     }
-    
+
+    // POST, not GET: state changes must not be triggerable by a link, prefetch or crawler
+    @PostMapping("/products/{id}/delete")
+    public String deleteProduct(@PathVariable Long id, RedirectAttributes redirect) {
+        productService.delete(id);
+        redirect.addFlashAttribute("success", "Product #" + id + " was removed from the catalog.");
+        return "redirect:/admin/dashboard";
+    }
+
     @GetMapping("/orders")
     public String viewOrders(
-            @RequestParam(required = false) String status,
+            @RequestParam(required = false) DeliveryStatus status,
+            @RequestParam(required = false) PaymentStatus paymentStatus,
             @RequestParam(required = false) String customer,
-            @RequestParam(required = false) String dateFrom,
-            @RequestParam(required = false) String dateTo,
-            HttpSession session, 
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             Model model) {
-        
-        // Check if user is logged in and is an admin
-        Long userId = (Long) session.getAttribute("userId");
-        Role role = (Role) session.getAttribute("role");
-        
-        if (userId == null || role != Role.ADMIN) {
-            return "redirect:/users/login";
-        }
-        
-        List<Order> orders;
-        
-        // Apply filters if provided
-        if (status != null && !status.isEmpty() || 
-            customer != null && !customer.isEmpty() || 
-            dateFrom != null && !dateFrom.isEmpty() || 
-            dateTo != null && !dateTo.isEmpty()) {
-            
-            orders = orderDAO.findWithFilters(status, customer, dateFrom, dateTo);
-        } else {
-            orders = orderDAO.findAll();
-        }
-        
-        model.addAttribute("orders", orders);
-        
+        OrderFilter filter = new OrderFilter(status, paymentStatus, customer, dateFrom, dateTo);
+        model.addAttribute("orders", orderService.search(filter));
+        model.addAttribute("deliveryStatuses", DeliveryStatus.values());
+        model.addAttribute("paymentStatuses", PaymentStatus.values());
         return "admin/orders";
     }
-    
+
     @PostMapping("/orders/update-status")
-    public String updateOrderStatus(
-            @RequestParam Long orderId,
-            @RequestParam String status, // Changed from DeliveryStatus to String
-            HttpSession session,
-            RedirectAttributes redirectAttributes) {
-        
-        // Check if user is logged in and is an admin
-        Long userId = (Long) session.getAttribute("userId");
-        Role role = (Role) session.getAttribute("role");
-        
-        if (userId == null || role != Role.ADMIN) {
-            return "redirect:/users/login";
-        }
-        
-        Order order = orderDAO.findById(orderId);
-        
-        if (order != null) {
-            // Convert String to DeliveryStatus
-            DeliveryStatus newStatus;
-            try {
-                newStatus = DeliveryStatus.valueOf(status);
-                // Only allow PENDING or DELIVERED
-                if (newStatus == DeliveryStatus.PENDING || newStatus == DeliveryStatus.DELIVERED) {
-                    order.setStatus(newStatus);
-                    orderDAO.save(order);
-                    
-                    redirectAttributes.addFlashAttribute("success", 
-                        "Order #" + orderId + " status updated to " + newStatus);
-                }
-            } catch (IllegalArgumentException e) {
-                // Invalid status value, ignore this update
-            }
-        }
-        
+    public String updateOrderStatus(@RequestParam Long orderId, @RequestParam DeliveryStatus status,
+            RedirectAttributes redirect) {
+        Order order = orderService.updateDeliveryStatus(orderId, status);
+        redirect.addFlashAttribute("success", "Order #" + orderId + " status updated to " + order.getDeliveryStatus());
         return "redirect:/admin/orders";
     }
 }

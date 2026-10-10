@@ -4,7 +4,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Add Product - Ecommerce Application</title>
+    <title>${empty product ? "Add" : "Edit"} Product - Ecommerce Application</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -67,54 +67,90 @@
             margin-top: 15px;
             display: inline-block;
         }
+        .inline-form {
+            display: inline;
+            margin: 0;
+        }
+        .link-button, .link-button:hover {
+            background: none;
+            border: none;
+            padding: 0;
+            width: auto;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+        .flash-error {
+            color: #721c24;
+            background-color: #f8d7da;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
+        .flash-success {
+            color: #155724;
+            background-color: #d4edda;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
     </style>
 </head>
 <body>
     <div class="container">
         <div class="header">
-            <h1>Add New Product</h1>
+            <h1>${empty product ? "Add New Product" : "Edit Product"}</h1>
             <div class="nav">
                 <a href="/admin/dashboard">Dashboard</a>
-                <a href="/users/logout">Logout</a>
+                <form action="/users/logout" method="post" class="inline-form"><input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"><button type="submit" class="link-button">Logout</button></form>
             </div>
         </div>
         
-        <form action="/admin/products/add" method="post">
+        <c:if test="${not empty error}">
+            <div class="flash-error"><c:out value="${error}"/></div>
+        </c:if>
+
+        <form action="${empty product ? '/admin/products/add' : '/admin/products/' += product.id += '/edit'}" method="post">
+            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
+            <c:if test="${not empty product}">
+                <%-- Lets the server reject the save if someone else edited the product meanwhile --%>
+                <input type="hidden" name="version" value="${product.version}">
+            </c:if>
             <div>
                 <label for="name">Product Name:</label>
-                <input type="text" id="name" name="name" required>
+                <input type="text" id="name" name="name" value="<c:out value="${product.name}"/>" maxlength="255" required>
             </div>
             
             <div>
                 <label for="description">Description:</label>
-                <textarea id="description" name="description" rows="4" required></textarea>
+                <textarea id="description" name="description" rows="4" maxlength="255" required><c:out value="${product.description}"/></textarea>
             </div>
             
             <div>
                 <label for="type">Product Type:</label>
                 <select id="type" name="type" required>
                     <c:forEach items="${productTypes}" var="productType">
-                        <option value="${productType}">${productType}</option>
+                        <option value="${productType}" ${product.type == productType ? 'selected' : ''}>${productType}</option>
                     </c:forEach>
                 </select>
             </div>
             
             <div>
                 <label for="quantity">Quantity:</label>
-                <input type="number" id="quantity" name="quantity" min="1" required>
+                <input type="number" id="quantity" name="quantity" value="${product.quantity}" min="0" required>
             </div>
             
             <div>
                 <label for="price">Price:</label>
-                <input type="number" id="price" name="price" min="0.01" step="0.01" required>
+                <input type="number" id="price" name="price" value="${product.price}" min="0.01" step="0.01" required>
             </div>
             
             <div>
                 <label for="brandName">Brand Name:</label>
-                <input type="text" id="brandName" name="brandName" required>
+                <input type="text" id="brandName" name="brandName" value="<c:out value="${product.brandName}"/>" maxlength="255" required>
             </div>
             
-            <button type="submit">Add Product</button>
+            <button type="submit">${empty product ? "Add Product" : "Save Changes"}</button>
         </form>
         
         <a href="/admin/dashboard" class="back-link">Back to Dashboard</a>

@@ -115,60 +115,74 @@
 		    font-weight: 500;
 		}
 		
+        .inline-form {
+            display: inline;
+            margin: 0;
+        }
+        .link-button, .link-button:hover {
+            background: none;
+            border: none;
+            padding: 0;
+            width: auto;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+        .flash-error {
+            color: #721c24;
+            background-color: #f8d7da;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
+        .flash-success {
+            color: #155724;
+            background-color: #d4edda;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
     </style>
 </head>
 <body>
     <div class="container">
 		<div class="header">
-		    <h1>Welcome, ${username}!</h1>
+		    <h1>Welcome, <c:out value="${username}"/>!</h1>
 		    <div class="nav">
 		        <a href="/customer/cart">View Cart</a>
 		        <a href="/customer/orders">My Orders</a>
-		        <a href="/users/logout">Logout</a>
+		        <form action="/users/logout" method="post" class="inline-form"><input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"><button type="submit" class="link-button">Logout</button></form>
 		    </div>
 		</div>
 
 		<%-- Flash messages --%>
 		<c:if test="${not empty error}">
 		    <div class="error-message">
-		        ${error}
+		        <c:out value="${error}"/>
 		    </div>
 		</c:if>
 
 		<c:if test="${not empty success}">
 		    <div class="success-message">
-		        ${success}
+		        <c:out value="${success}"/>
 		    </div>
 		</c:if>
 
-		<%-- URL parameter messages --%>
-		<c:if test="${param.error != null}">
-		    <div class="error-message">
-		        <c:choose>
-		            <c:when test="${param.error eq 'notEnoughStock'}">
-		                Sorry! The requested quantity exceeds available stock.
-		            </c:when>
-		            <c:otherwise>
-		                An error occurred. Please try again.
-		            </c:otherwise>
-		        </c:choose>
-		    </div>
-		</c:if>
 
-        
         <h2>Available Products</h2>
         
         <div class="product-grid">
             <c:forEach items="${products}" var="product">
                 <div class="product-card">
-                    <div class="product-name">${product.name}</div>
-                    <div class="product-brand">${product.brandName}</div>
+                    <div class="product-name"><c:out value="${product.name}"/></div>
+                    <div class="product-brand"><c:out value="${product.brandName}"/></div>
                     <div class="product-price">${product.price}</div>
                     <div class="product-stock">In Stock: ${product.quantity}</div>
-                    <p>${product.description}</p>
+                    <p><c:out value="${product.description}"/></p>
                     
                     <c:if test="${product.quantity > 0}">
                         <form action="/customer/cart/add" method="post">
+                            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
                             <input type="hidden" name="productId" value="${product.id}">
                             <input type="number" name="quantity" value="1" min="1" max="${product.quantity}">
                             <button type="submit">Add to Cart</button>

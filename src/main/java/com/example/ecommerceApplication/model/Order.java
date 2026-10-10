@@ -34,11 +34,19 @@ public class Order {
     private LocalDateTime orderDate;
     
     @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private DeliveryStatus deliveryStatus;
+
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private DeliveryStatus status;
+    private PaymentStatus paymentStatus;
     
     @Column(nullable = false)
     private BigDecimal totalAmount;
+
+    // Unique per customer; a retried checkout with the same key returns this order
+    @Column(length = 64)
+    private String idempotencyKey;
     
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
@@ -47,15 +55,9 @@ public class Order {
     	//Default Constructor
     }
 
-	public Order(Long id, User customer, LocalDateTime orderDate, DeliveryStatus status, BigDecimal totalAmount,
-			List<OrderItem> items) {
-		super();
-		this.id = id;
-		this.customer = customer;
-		this.orderDate = orderDate;
-		this.status = status;
-		this.totalAmount = totalAmount;
-		this.items = items;
+	public void addItem(OrderItem item) {
+		items.add(item);
+		item.setOrder(this);
 	}
 
 	public Long getId() {
@@ -82,12 +84,20 @@ public class Order {
 		this.orderDate = orderDate;
 	}
 
-	public DeliveryStatus getStatus() {
-		return status;
+	public DeliveryStatus getDeliveryStatus() {
+		return deliveryStatus;
 	}
 
-	public void setStatus(DeliveryStatus status) {
-		this.status = status;
+	public void setDeliveryStatus(DeliveryStatus deliveryStatus) {
+		this.deliveryStatus = deliveryStatus;
+	}
+
+	public PaymentStatus getPaymentStatus() {
+		return paymentStatus;
+	}
+
+	public void setPaymentStatus(PaymentStatus paymentStatus) {
+		this.paymentStatus = paymentStatus;
 	}
 
 	public BigDecimal getTotalAmount() {
@@ -98,6 +108,14 @@ public class Order {
 		this.totalAmount = totalAmount;
 	}
 
+	public String getIdempotencyKey() {
+		return idempotencyKey;
+	}
+
+	public void setIdempotencyKey(String idempotencyKey) {
+		this.idempotencyKey = idempotencyKey;
+	}
+
 	public List<OrderItem> getItems() {
 		return items;
 	}
@@ -105,6 +123,4 @@ public class Order {
 	public void setItems(List<OrderItem> items) {
 		this.items = items;
 	}
-    
-    
 }

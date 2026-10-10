@@ -63,6 +63,33 @@
             color: #f44336;
             text-decoration: none;
         }
+        .inline-form {
+            display: inline;
+            margin: 0;
+        }
+        .link-button, .link-button:hover {
+            background: none;
+            border: none;
+            padding: 0;
+            width: auto;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+        .flash-error {
+            color: #721c24;
+            background-color: #f8d7da;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
+        .flash-success {
+            color: #155724;
+            background-color: #d4edda;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
     </style>
 </head>
 <body>
@@ -71,11 +98,18 @@
             <h1>Admin Dashboard</h1>
             <div class="nav">
                 <a href="/main">Main Page</a>
-                <a href="/users/logout">Logout</a>
+                <form action="/users/logout" method="post" class="inline-form"><input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"><button type="submit" class="link-button">Logout</button></form>
 				<a href="/admin/orders">Orders</a>
             </div>
         </div>
         
+        <c:if test="${not empty error}">
+            <div class="flash-error"><c:out value="${error}"/></div>
+        </c:if>
+        <c:if test="${not empty success}">
+            <div class="flash-success"><c:out value="${success}"/></div>
+        </c:if>
+
         <h2>Products</h2>
         
         <a href="/admin/products/add" class="add-button">Add New Product</a>
@@ -96,14 +130,18 @@
                 <c:forEach items="${products}" var="product">
                     <tr>
                         <td>${product.id}</td>
-                        <td>${product.name}</td>
-                        <td>${product.brandName}</td>
+                        <td><c:out value="${product.name}"/></td>
+                        <td><c:out value="${product.brandName}"/></td>
                         <td>${product.type}</td>
                         <td>${product.quantity}</td>
                         <td>${product.price}</td>
                         <td>
-                            <a href="/admin/products/delete/${product.id}" class="delete-button" 
-                               onclick="return confirm('Are you sure you want to delete this product?')">Delete</a>
+                            <a href="/admin/products/${product.id}/edit">Edit</a>
+                            <form action="/admin/products/${product.id}/delete" method="post" class="inline-form"
+                                  onsubmit="return confirm('Are you sure you want to delete this product?')">
+                                <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
+                                <button type="submit" class="link-button delete-button">Delete</button>
+                            </form>
                         </td>
                     </tr>
                 </c:forEach>

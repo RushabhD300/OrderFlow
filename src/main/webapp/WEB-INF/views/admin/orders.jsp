@@ -76,6 +76,14 @@
             background-color: #FFC107;
             color: #856404;
         }
+        .status-shipped {
+            background-color: #007BFF;
+            color: white;
+        }
+        .status-cancelled {
+            background-color: #DC3545;
+            color: white;
+        }
         .status-delivered {
             background-color: #28A745;
             color: white;
@@ -112,6 +120,9 @@
             border: none;
             border-radius: 3px;
             cursor: pointer;
+        }
+        .cancel-btn {
+            background-color: #DC3545;
         }
         .update-btn:hover {
             background-color: #45a049;
@@ -174,6 +185,44 @@
             margin-top: 5px;
             display: none;
         }
+        .payment-badge {
+            padding: 3px 8px;
+            border-radius: 3px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-left: 8px;
+        }
+        .payment-paid { background-color: #d4edda; color: #155724; }
+        .payment-pending { background-color: #fff3cd; color: #856404; }
+        .payment-failed { background-color: #f8d7da; color: #721c24; }
+        .payment-refunded { background-color: #e2e3e5; color: #383d41; }
+        .inline-form {
+            display: inline;
+            margin: 0;
+        }
+        .link-button, .link-button:hover {
+            background: none;
+            border: none;
+            padding: 0;
+            width: auto;
+            color: inherit;
+            font: inherit;
+            cursor: pointer;
+        }
+        .flash-error {
+            color: #721c24;
+            background-color: #f8d7da;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
+        .flash-success {
+            color: #155724;
+            background-color: #d4edda;
+            padding: 10px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+        }
     </style>
     <script>
         // Date validation for filters
@@ -198,13 +247,16 @@
             <h1>Order Management</h1>
             <div class="nav">
                 <a href="/admin/dashboard">Dashboard</a>
-                <a href="/users/logout">Logout</a>
+                <form action="/users/logout" method="post" class="inline-form"><input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"><button type="submit" class="link-button">Logout</button></form>
             </div>
         </div>
         
+        <c:if test="${not empty error}">
+            <div class="flash-error"><c:out value="${error}"/></div>
+        </c:if>
         <c:if test="${not empty success}">
             <div class="success-message">
-                ${success}
+                <c:out value="${success}"/>
             </div>
         </c:if>
         
@@ -214,21 +266,31 @@
                     <label for="status">Status:</label>
                     <select id="status" name="status" class="status-select">
                         <option value="">All Statuses</option>
-                        <option value="PENDING" ${param.status == 'PENDING' ? 'selected' : ''}>Pending</option>
-                        <option value="DELIVERED" ${param.status == 'DELIVERED' ? 'selected' : ''}>Delivered</option>
+                        <c:forEach items="${deliveryStatuses}" var="s">
+                            <option value="${s}" ${param.status == s ? 'selected' : ''}>${s}</option>
+                        </c:forEach>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label for="paymentStatus">Payment:</label>
+                    <select id="paymentStatus" name="paymentStatus" class="status-select">
+                        <option value="">All Payments</option>
+                        <c:forEach items="${paymentStatuses}" var="s">
+                            <option value="${s}" ${param.paymentStatus == s ? 'selected' : ''}>${s}</option>
+                        </c:forEach>
                     </select>
                 </div>
                 <div class="filter-group">
                     <label for="customer">Customer:</label>
-                    <input type="text" id="customer" name="customer" value="${param.customer}" placeholder="Customer name" />
+                    <input type="text" id="customer" name="customer" value="<c:out value="${param.customer}"/>" placeholder="Customer name" />
                 </div>
                 <div class="filter-group">
                     <label for="dateFrom">Date From:</label>
-                    <input type="date" id="dateFrom" name="dateFrom" value="${param.dateFrom}" />
+                    <input type="date" id="dateFrom" name="dateFrom" value="<c:out value="${param.dateFrom}"/>" />
                 </div>
                 <div class="filter-group">
                     <label for="dateTo">Date To:</label>
-                    <input type="date" id="dateTo" name="dateTo" value="${param.dateTo}" />
+                    <input type="date" id="dateTo" name="dateTo" value="<c:out value="${param.dateTo}"/>" />
                     <div id="dateError" class="date-error">To date cannot be earlier than From date</div>
                 </div>
                 <button type="submit" class="filter-btn">Filter</button>
@@ -248,14 +310,17 @@
                     <div class="order-header">
                         <div class="order-id">Order #${order.id}</div>
                         <div class="customer-info">
-                            <div>Customer: ${order.customer.userName}</div>
-                            <div>Email: ${order.customer.email}</div>
+                            <div>Customer: <c:out value="${order.customer.userName}"/></div>
+                            <div>Email: <c:out value="${order.customer.email}"/></div>
                         </div>
                         <div class="order-date">
                             <fmt:parseDate value="${order.orderDate}" pattern="yyyy-MM-dd'T'HH:mm" var="parsedDate" type="both" />
                             <fmt:formatDate value="${parsedDate}" pattern="MMM dd, yyyy HH:mm" />
                         </div>
-                        <div class="order-status status-${order.status.toString().toLowerCase()}">${order.status}</div>
+                        <div>
+                            <span class="order-status status-${order.deliveryStatus.toString().toLowerCase()}">${order.deliveryStatus}</span>
+                            <span class="payment-badge payment-${order.paymentStatus.toString().toLowerCase()}">${order.paymentStatus}</span>
+                        </div>
                     </div>
                     
                     <div class="order-items">
@@ -271,7 +336,7 @@
                             <tbody>
                                 <c:forEach items="${order.items}" var="item">
                                     <tr>
-                                        <td>${item.product.name}</td>
+                                        <td><c:out value="${item.product.name}"/></td>
                                         <td>$${item.priceAtOrder}</td>
                                         <td>${item.quantity}</td>
                                         <td>$${item.priceAtOrder * item.quantity}</td>
@@ -283,23 +348,33 @@
                     
                     <div class="order-total">Total: $${order.totalAmount}</div>
                     
-                    <c:if test="${order.status == 'PENDING'}">
+                    <%-- Only moves allowed by DeliveryStatus.canTransitionTo; shipping requires a paid order --%>
+                    <c:if test="${order.deliveryStatus == 'PENDING' or order.deliveryStatus == 'SHIPPED'}">
                         <div class="order-actions">
+                            <c:if test="${order.deliveryStatus == 'PENDING' and order.paymentStatus == 'PAID'}">
                             <form action="/admin/orders/update-status" method="post">
+                                <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
+                                <input type="hidden" name="orderId" value="${order.id}">
+                                <input type="hidden" name="status" value="SHIPPED">
+                                <button type="submit" class="update-btn">Mark as Shipped</button>
+                            </form>
+                            </c:if>
+                            <c:if test="${order.paymentStatus == 'PAID'}">
+                            <form action="/admin/orders/update-status" method="post">
+                                <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
                                 <input type="hidden" name="orderId" value="${order.id}">
                                 <input type="hidden" name="status" value="DELIVERED">
                                 <button type="submit" class="update-btn">Mark as Delivered</button>
                             </form>
-                        </div>
-                    </c:if>
-                    
-                    <c:if test="${order.status == 'DELIVERED'}">
-                        <div class="order-actions">
+                            </c:if>
+                            <c:if test="${order.deliveryStatus == 'PENDING'}">
                             <form action="/admin/orders/update-status" method="post">
+                                <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}">
                                 <input type="hidden" name="orderId" value="${order.id}">
-                                <input type="hidden" name="status" value="PENDING">
-                                <button type="submit" class="update-btn">Mark as Pending</button>
+                                <input type="hidden" name="status" value="CANCELLED">
+                                <button type="submit" class="update-btn cancel-btn" onclick="return confirm('Cancel this order? Stock is restocked and a paid order is refunded.')">Cancel Order</button>
                             </form>
+                            </c:if>
                         </div>
                     </c:if>
                 </div>

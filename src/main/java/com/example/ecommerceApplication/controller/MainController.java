@@ -1,32 +1,26 @@
 package com.example.ecommerceApplication.controller;
 
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
-import jakarta.servlet.http.HttpSession;
+import com.example.ecommerceApplication.security.AppUserDetails;
+import com.example.ecommerceApplication.security.LoginHandlers;
 
 @Controller
 public class MainController {
 
     @GetMapping("/main")
-    public String mainPage(Model model, HttpSession session) {
-        // Check if user is logged in
-        String username = (String) session.getAttribute("username");
-        if (username == null) {
-            // Not logged in, redirect to login
-            return "redirect:/users/login";
-        }
-
-        // User is logged in, proceed to main page
-        model.addAttribute("username", username);
-        return "main";  // This will use main.jsp template
+    public String mainPage(@AuthenticationPrincipal AppUserDetails user, Model model) {
+        model.addAttribute("username", user.getUsername());
+        model.addAttribute("role", user.getRole().name());
+        return "main";
     }
 
-    // This can be a redirect from the root path
+    // Send each role to its own dashboard
     @GetMapping("/")
-    public String home() {
-        return "redirect:/main";
+    public String home(@AuthenticationPrincipal AppUserDetails user) {
+        return "redirect:" + LoginHandlers.homeFor(user.getRole());
     }
 }
-

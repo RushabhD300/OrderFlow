@@ -15,7 +15,8 @@ public class LoggingInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        logger.info("Request URL: {} | Method: {}", request.getRequestURL(), request.getMethod());
+        String user = request.getUserPrincipal() != null ? request.getUserPrincipal().getName() : "anonymous";
+        logger.info("Request URL: {} | Method: {} | User: {}", request.getRequestURL(), request.getMethod(), user);
         return true;
     }
 
