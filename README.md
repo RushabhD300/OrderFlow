@@ -92,15 +92,29 @@ requests send the `XSRF-TOKEN` cookie value back in the `X-XSRF-TOKEN` header.
 ## Project layout
 
 ```
-src/main/java/.../
-  api/          REST controllers + RFC 7807 exception handler
-  controller/   JSP (MVC) controllers + flash-message exception handler
-  service/      business logic: UserService, ProductService, CartService, CheckoutService, OrderService, PaymentService
-  payment/      PaymentGateway interface and MockPaymentGateway
-  repository/   Spring Data JPA repositories, OrderSpecifications (dynamic filters)
-  security/     SecurityConfig, UserDetailsService, login handlers, CSRF cookie filter
-  model/ dto/ exception/ config/ interceptor/
-src/main/resources/db/migration/   Flyway migrations V1..V3
+src/main/java/com/example/ecommerce/
+├── EcommerceApplication.java      entry point
+├── web/          JSP page controllers (/users, /customer, /admin) + flash-message error handler
+├── api/          REST controllers (/api/v1/**) + RFC 7807 error handler
+├── service/      business logic: User, Product, Cart, Checkout, Order, Payment
+├── repository/   Spring Data JPA repositories + OrderSpecifications (dynamic filters)
+├── model/        JPA entities and enums
+├── dto/
+│   ├── request/  validated input (forms and JSON bodies)
+│   └── response/ JSON output shapes
+├── payment/      PaymentGateway interface + MockPaymentGateway
+├── security/     SecurityConfig, user details, login handlers, CSRF cookie filter
+├── exception/    BusinessException and its subclasses (each maps to an HTTP status)
+└── config/       MVC config, request logging, scheduling, startup data initializer
+
+src/main/resources/
+├── application.properties
+└── db/migration/                  Flyway migrations V1..V3
+
+src/main/webapp/WEB-INF/views/     JSP pages (login, register, main, customer/*, admin/*)
+
+src/test/java/com/example/ecommerce/   tests mirror the main packages; support/ has shared fixtures
+src/test/resources/application-test.properties   H2 test database
 ```
 
 ## Tests
