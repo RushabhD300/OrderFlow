@@ -4,7 +4,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Shopping Cart - Ecommerce Application</title>
+    <title>Shopping Cart - OrderFlow</title>
     <style>
         body {
             font-family: Arial, sans-serif;

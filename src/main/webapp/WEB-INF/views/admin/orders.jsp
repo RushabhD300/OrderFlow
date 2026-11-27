@@ -5,7 +5,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Order Management - Ecommerce Application</title>
+    <title>Order Management - OrderFlow</title>
     <style>
         body {
             font-family: Arial, sans-serif;

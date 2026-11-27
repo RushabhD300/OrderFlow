@@ -4,7 +4,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Register - Ecommerce Application</title>
+    <title>Register - OrderFlow</title>
     <style>
         body {
             font-family: Arial, sans-serif;

@@ -5,7 +5,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>My Orders - Ecommerce Application</title>
+    <title>My Orders - OrderFlow</title>
     <style>
         body {
             font-family: Arial, sans-serif;
