@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,6 +57,12 @@ class SecurityAndWebFlowTest {
     void anonymousUsersAreSentToLogin() throws Exception {
         mvc.perform(get("/customer/dashboard")).andExpect(redirectedUrlPattern("**/users/login"));
         mvc.perform(get("/admin/orders")).andExpect(redirectedUrlPattern("**/users/login"));
+    }
+
+    @Test
+    void healthCheckIsPublicButOtherActuatorEndpointsAreNot() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("UP"));
+        mvc.perform(get("/actuator/env")).andExpect(redirectedUrlPattern("**/users/login"));
     }
 
     @Test
