@@ -4,8 +4,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 
+import com.example.ecommerce.support.TestProfiles;
+
 @SpringBootTest
-@ActiveProfiles("test")
+@ActiveProfiles(resolver = TestProfiles.class)
 class EcommerceApplicationTests {
 
 	@Test

@@ -10,12 +10,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
-/** Full application context on H2 with MockMvc; tests call TestFixtures.reset() for isolation. */
+/** Full application context (H2, or MySQL with -Dit.db=mysql) with MockMvc; tests call TestFixtures.reset() for isolation. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest
 @AutoConfigureMockMvc
-@ActiveProfiles("test")
+@ActiveProfiles(resolver = TestProfiles.class)
 @Import(TestFixtures.class)
 public @interface IntegrationTest {
 }

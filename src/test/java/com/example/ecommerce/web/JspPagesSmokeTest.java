@@ -28,13 +28,14 @@ import org.springframework.test.context.ActiveProfiles;
 import com.example.ecommerce.model.Product;
 import com.example.ecommerce.model.User;
 import com.example.ecommerce.support.TestFixtures;
+import com.example.ecommerce.support.TestProfiles;
 
 /**
  * Drives the real embedded Tomcat over HTTP so every JSP is compiled and rendered,
  * including the CSRF token round trip that MockMvc cannot exercise.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("test")
+@ActiveProfiles(resolver = TestProfiles.class)
 @Import(TestFixtures.class)
 class JspPagesSmokeTest {
 
