@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t ecommerce-app:${{ github.sha }} .
+        run: docker build -t orderflow:${{ github.sha }} .
 
   deploy:
     name: Deploy to Render

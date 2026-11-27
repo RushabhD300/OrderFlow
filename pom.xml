@@ -8,12 +8,12 @@
 		<version>3.4.5</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
-	<groupId>com.example</groupId>
-	<artifactId>ecommspringboot</artifactId>
+	<groupId>com.orderflow</groupId>
+	<artifactId>orderflow</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<packaging>war</packaging>
-	<name>ecommspringboot</name>
-	<description>E-commerce platform: Spring Boot, Spring Security, JPA, MySQL</description>
+	<name>OrderFlow</name>
+	<description>OrderFlow: e-commerce backend with an oversell-proof, idempotent checkout (Spring Boot, Spring Security, JPA, MySQL)</description>
 	<url/>
 	<licenses>
 		<license/>

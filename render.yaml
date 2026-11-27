@@ -1,7 +1,7 @@
 # Render Blueprint: New > Blueprint > pick this repo. Secrets marked sync: false are entered in the Render dashboard.
 services:
   - type: web
-    name: ecommerce-app
+    name: orderflow
     runtime: docker
     plan: free
     healthCheckPath: /actuator/health

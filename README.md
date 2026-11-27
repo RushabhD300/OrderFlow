@@ -1,6 +1,6 @@
-# E-Commerce Platform (Spring Boot)
+# OrderFlow
 
-A role-based e-commerce application with a server-rendered UI (JSP) and a versioned REST API.
+OrderFlow is a role-based e-commerce application with a server-rendered UI (JSP) and a versioned REST API.
 Customers browse products, manage a cart and pay at checkout. Admins manage the catalog and
 move orders through their delivery lifecycle.
 
