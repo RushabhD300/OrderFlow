@@ -1,0 +1,22 @@
+# Render Blueprint: New > Blueprint > pick this repo. Secrets marked sync: false are entered in the Render dashboard.
+services:
+  - type: web
+    name: ecommerce-app
+    runtime: docker
+    plan: free
+    healthCheckPath: /actuator/health
+    # Deploys are triggered by GitHub Actions after tests pass (see .github/workflows/ci.yml)
+    autoDeploy: false
+    envVars:
+      - key: DB_URL          # e.g. jdbc:mysql://<host>:<port>/defaultdb?sslMode=REQUIRED (Aiven free MySQL)
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: APP_DEMO_ENABLED
+        value: "true"
+      - key: DEMO_PASSWORD
+        sync: false
