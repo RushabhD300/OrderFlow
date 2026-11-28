@@ -19,6 +19,7 @@ import com.orderflow.dto.request.ProductRequest;
 import com.orderflow.dto.response.ProductResponse;
 import com.orderflow.model.ProductType;
 import com.orderflow.security.AppUserDetails;
+import com.orderflow.service.CatalogService;
 import com.orderflow.service.ProductService;
 
 import jakarta.validation.Valid;
@@ -27,9 +28,11 @@ import jakarta.validation.Valid;
 public class ProductApiController {
 
     private final ProductService productService;
+    private final CatalogService catalogService;
 
-    public ProductApiController(ProductService productService) {
+    public ProductApiController(ProductService productService, CatalogService catalogService) {
         this.productService = productService;
+        this.catalogService = catalogService;
     }
 
     /** Optional filters: q matches name, brand or description (case-insensitive); type is exact. */
@@ -37,13 +40,12 @@ public class ProductApiController {
     public PageResponse<ProductResponse> list(@RequestParam(required = false) String q,
             @RequestParam(required = false) ProductType type,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return PageResponse.from(productService.searchActive(q, type, ApiPaging.of(page, size, Sort.by("id"))),
-                ProductResponse::from);
+        return catalogService.search(q, type, ApiPaging.of(page, size, Sort.by("id")));
     }
 
     @GetMapping("/api/v1/products/{id}")
     public ProductResponse get(@PathVariable Long id) {
-        return ProductResponse.from(productService.getActive(id));
+        return catalogService.get(id);
     }
 
     @PostMapping("/api/v1/admin/products")

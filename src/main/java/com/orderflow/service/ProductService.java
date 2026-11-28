@@ -2,6 +2,8 @@ package com.orderflow.service;
 
 import java.util.List;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -49,6 +51,9 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
     }
 
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CatalogService.CATALOG_PAGES, allEntries = true),
+            @CacheEvict(cacheNames = CatalogService.CATALOG_ITEMS, allEntries = true) })
     @Transactional
     public Product create(ProductRequest request, Long adminId) {
         Product product = new Product();
@@ -61,6 +66,9 @@ public class ProductService {
      * @param expectedVersion version the editor loaded; a mismatch means someone else saved first
      *                        (lost-update protection). Null skips the check.
      */
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CatalogService.CATALOG_PAGES, allEntries = true),
+            @CacheEvict(cacheNames = CatalogService.CATALOG_ITEMS, allEntries = true) })
     @Transactional
     public Product update(Long id, ProductRequest request, Long expectedVersion) {
         Product product = getActive(id);
@@ -72,6 +80,9 @@ public class ProductService {
     }
 
     /** Soft delete: past orders keep their product reference; open carts drop the item. */
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CatalogService.CATALOG_PAGES, allEntries = true),
+            @CacheEvict(cacheNames = CatalogService.CATALOG_ITEMS, allEntries = true) })
     @Transactional
     public void delete(Long id) {
         Product product = getActive(id);

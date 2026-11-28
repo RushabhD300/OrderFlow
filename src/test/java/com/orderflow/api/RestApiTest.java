@@ -1,5 +1,7 @@
 package com.orderflow.api;
 
+import java.math.BigDecimal;
+
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -7,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -93,6 +96,24 @@ class RestApiTest {
         // LIKE wildcards in the search text are matched literally
         mvc.perform(get("/api/v1/products?q=%25")).andExpect(jsonPath("$.content", hasSize(0)));
         mvc.perform(get("/api/v1/products?type=TOASTER")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void catalogResponsesAreCachedAndAdminWritesEvictThem() throws Exception {
+        mvc.perform(get("/api/v1/products/" + laptop.getId())).andExpect(jsonPath("$.price").value(10.00));
+
+        // A change that bypasses the service (e.g. stock moved by checkout) is served stale until the TTL...
+        laptop = productRepository.findById(laptop.getId()).orElseThrow();
+        laptop.setPrice(new BigDecimal("12.00"));
+        productRepository.save(laptop);
+        mvc.perform(get("/api/v1/products/" + laptop.getId())).andExpect(jsonPath("$.price").value(10.00));
+
+        // ...but an admin edit evicts the cache immediately
+        mvc.perform(asAdmin(put("/api/v1/admin/products/" + laptop.getId())).content("""
+                {"name":"Laptop","description":"d","type":"ELECTRONICS","quantity":5,"price":15.00,"brandName":"Acme"}
+                """)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/products/" + laptop.getId())).andExpect(jsonPath("$.price").value(15.00));
+        mvc.perform(get("/api/v1/products")).andExpect(jsonPath("$.content[0].price").value(15.00));
     }
 
     @Test
