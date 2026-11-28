@@ -63,8 +63,19 @@ public class PaymentService {
             PaymentRequest request = new PaymentRequest(orderId, amount, currency, card, gatewayKey(orderId));
             return metrics.timeGateway(gateway.name(), () -> gateway.charge(request), PaymentResult::success);
         } catch (RuntimeException e) {
-            log.error("Payment gateway error for order {}", orderId, e);
-            return PaymentResult.failed("gateway_error");
+            // No answer is not a decline: the charge may have gone through. Leave it for reconcile().
+            log.error("Payment gateway error for order {}; outcome unknown", orderId, e);
+            return PaymentResult.unknown("gateway_error");
+        }
+    }
+
+    /** Asks the provider for the outcome of an order's earlier charge attempt. */
+    public PaymentResult reconcile(Long orderId) {
+        try {
+            return gateway.lookup(orderId, gatewayKey(orderId));
+        } catch (RuntimeException e) {
+            log.warn("Could not reconcile payment for order {}; will retry", orderId, e);
+            return PaymentResult.unknown("gateway_error");
         }
     }
 

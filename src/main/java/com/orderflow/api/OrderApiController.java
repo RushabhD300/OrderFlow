@@ -45,15 +45,17 @@ public class OrderApiController {
 
     /**
      * Places and pays for the current cart. Clients generate one Idempotency-Key per checkout
-     * attempt and resend it on retry: 201 means a new order, 200 means the original order
-     * for that key (nothing was charged again), 402 means the card was declined.
+     * attempt and resend it on retry: 201 means a new paid order, 200 means the original order
+     * for that key (nothing was charged again), 402 means the card was declined, and 202 means
+     * the provider didn't answer: the order is PENDING and settles once the outcome is known.
      */
     @PostMapping("/api/v1/checkout")
     public ResponseEntity<OrderResponse> checkout(@AuthenticationPrincipal AppUserDetails user,
             @RequestHeader("Idempotency-Key") String idempotencyKey, @Valid @RequestBody CheckoutRequest request) {
         CheckoutResult result = checkoutService.checkout(user.getId(), idempotencyKey, request.toCard());
-        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(OrderResponse.from(result.order()));
+        HttpStatus status = !result.created() ? HttpStatus.OK
+                : result.order().getPaymentStatus() == PaymentStatus.PAID ? HttpStatus.CREATED : HttpStatus.ACCEPTED;
+        return ResponseEntity.status(status).body(OrderResponse.from(result.order()));
     }
 
     @GetMapping("/api/v1/orders")

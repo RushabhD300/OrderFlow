@@ -39,6 +39,12 @@ public class MockPaymentGateway implements PaymentGateway {
                 k -> PaymentResult.succeeded("mock_re_" + UUID.randomUUID()));
     }
 
+    @Override
+    public PaymentResult lookup(Long orderId, String idempotencyKey) {
+        PaymentResult earlier = resultsByKey.get("charge:" + idempotencyKey);
+        return earlier != null ? earlier : PaymentResult.failed("no_charge_found");
+    }
+
     private PaymentResult evaluate(CardDetails card) {
         if (!passesLuhn(card.number())) {
             return PaymentResult.failed("invalid_card_number");

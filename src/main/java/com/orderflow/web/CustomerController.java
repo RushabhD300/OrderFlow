@@ -16,6 +16,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import com.orderflow.dto.request.AddCartItemRequest;
 import com.orderflow.dto.request.CheckoutRequest;
 import com.orderflow.model.Cart;
+import com.orderflow.model.PaymentStatus;
 import com.orderflow.security.AppUserDetails;
 import com.orderflow.service.CartService;
 import com.orderflow.service.CheckoutService;
@@ -86,9 +87,15 @@ public class CustomerController {
             @Valid @ModelAttribute CheckoutRequest payment, RedirectAttributes redirect) {
         CheckoutResult result = checkoutService.checkout(user.getId(), idempotencyKey, payment.toCard());
         Long orderId = result.order().getId();
-        redirect.addFlashAttribute("success", result.created()
-                ? "Order #" + orderId + " has been placed and paid. Thank you!"
-                : "Order #" + orderId + " was already placed. You have not been charged twice.");
+        String message;
+        if (!result.created()) {
+            message = "Order #" + orderId + " was already placed. You have not been charged twice.";
+        } else if (result.order().getPaymentStatus() == PaymentStatus.PAID) {
+            message = "Order #" + orderId + " has been placed and paid. Thank you!";
+        } else {
+            message = "Order #" + orderId + " is placed and its payment is being confirmed.";
+        }
+        redirect.addFlashAttribute("success", message);
         return "redirect:/customer/orders";
     }
 

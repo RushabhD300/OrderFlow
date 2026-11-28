@@ -94,7 +94,8 @@ public class CheckoutService {
         String outcome = "error";
         try {
             CheckoutResult result = placeOrder(customerId, idempotencyKey, card);
-            outcome = result.created() ? "paid" : "replayed";
+            outcome = !result.created() ? "replayed"
+                    : result.order().getPaymentStatus() == PaymentStatus.PAID ? "paid" : "pending";
             return result;
         } catch (PaymentFailedException e) {
             outcome = "declined";
@@ -129,7 +130,13 @@ public class CheckoutService {
         }
 
         PaymentResult result = paymentService.charge(reservation.orderId(), reservation.total(), card);
-        Order order = transaction.execute(status -> complete(customerId, reservation.orderId(), result));
+        if (result.isUnknown()) {
+            // The provider never answered. The stock stays reserved and the order PENDING until a
+            // webhook or the reservation sweeper learns the real outcome from the provider.
+            log.warn("Payment outcome unknown for order {}; leaving it pending", reservation.orderId());
+            return new CheckoutResult(orderRepository.findById(reservation.orderId()).orElseThrow(), true);
+        }
+        Order order = transaction.execute(status -> complete(reservation.orderId(), result));
 
         if (!result.success()) {
             throw new PaymentFailedException(order.getId(), result.failureReason());
@@ -147,15 +154,36 @@ public class CheckoutService {
         LocalDateTime cutoff = LocalDateTime.now().minus(reservationTimeout);
         List<Long> stale = orderRepository.findByPaymentStatusAndOrderDateBefore(PaymentStatus.PENDING, cutoff)
                 .stream().map(Order::getId).toList();
+        int released = 0;
         for (Long orderId : stale) {
-            transaction.executeWithoutResult(status ->
-                    complete(null, orderId, PaymentResult.failed("abandoned_reservation")));
+            // Ask the provider first: a checkout that lost its answer may still have been charged
+            PaymentResult actual = paymentService.reconcile(orderId);
+            if (actual.isUnknown()) {
+                log.warn("Payment for order {} still unknown; will retry on the next sweep", orderId);
+                continue;
+            }
+            PaymentResult outcome = actual.success() ? actual : PaymentResult.failed("abandoned_reservation");
+            transaction.executeWithoutResult(status -> complete(orderId, outcome));
+            if (!actual.success()) {
+                released++;
+            }
         }
-        if (!stale.isEmpty()) {
-            metrics.reservationsReleased(stale.size());
-            log.warn("Released stock for {} abandoned checkout(s)", stale.size());
+        if (released > 0) {
+            metrics.reservationsReleased(released);
+            log.warn("Released stock for {} abandoned checkout(s)", released);
         }
-        return stale.size();
+        return released;
+    }
+
+    /**
+     * Settles a PENDING order with an outcome learned outside the checkout request (e.g. a provider
+     * webhook). Safe to call repeatedly and concurrently: only the first call changes anything.
+     */
+    public Order settle(Long orderId, PaymentResult result) {
+        if (result.isUnknown()) {
+            throw new IllegalArgumentException("Cannot settle an order with an unknown payment outcome");
+        }
+        return transaction.execute(status -> complete(orderId, result));
     }
 
     private Reservation reserve(Long customerId, String key, CardDetails card) {
@@ -207,8 +235,8 @@ public class CheckoutService {
         return new Reservation(order.getId(), total);
     }
 
-    private Order complete(Long customerId, Long orderId, PaymentResult result) {
-        Order order = orderRepository.findById(orderId).orElseThrow();
+    private Order complete(Long orderId, PaymentResult result) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow();
         if (order.getPaymentStatus() != PaymentStatus.PENDING) {
             return order; // already settled by another path
         }
@@ -216,7 +244,7 @@ public class CheckoutService {
 
         if (result.success()) {
             order.setPaymentStatus(PaymentStatus.PAID);
-            cartRepository.findByCustomerId(customerId).ifPresent(cart -> cart.getItems().clear());
+            cartRepository.findByCustomerId(order.getCustomer().getId()).ifPresent(cart -> cart.getItems().clear());
             // Delivered to listeners only if this transaction commits
             events.publishEvent(new OrderPaidEvent(orderId));
         } else {
