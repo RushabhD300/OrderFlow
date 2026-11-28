@@ -19,7 +19,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.orderflow.model.Product;
+import com.orderflow.model.ProductType;
 import com.orderflow.model.User;
+import com.orderflow.repository.ProductRepository;
 import com.orderflow.service.CartService;
 import com.orderflow.support.IntegrationTest;
 import com.orderflow.support.TestFixtures;
@@ -38,6 +40,8 @@ class RestApiTest {
     TestFixtures fixtures;
     @Autowired
     CartService cartService;
+    @Autowired
+    ProductRepository productRepository;
 
     private User admin;
     private User alice;
@@ -66,6 +70,29 @@ class RestApiTest {
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].name").value("Laptop"))
                 .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void catalogSearchFiltersByTextAndType() throws Exception {
+        Product novel = fixtures.product(admin, "Dune", 3, "9.99");
+        novel.setType(ProductType.BOOK);
+        novel.setBrandName("Ace Books");
+        productRepository.save(novel);
+        Product retired = fixtures.product(admin, "Laptop Stand", 3, "5.00");
+        retired.setActive(false);
+        productRepository.save(retired);
+
+        mvc.perform(get("/api/v1/products?q=LAP"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].name").value("Laptop"))
+                .andExpect(jsonPath("$.content[0].version").isNumber());
+        mvc.perform(get("/api/v1/products?q=ace books")).andExpect(jsonPath("$.content[0].name").value("Dune"));
+        mvc.perform(get("/api/v1/products?type=BOOK")).andExpect(jsonPath("$.content", hasSize(1)));
+        mvc.perform(get("/api/v1/products?type=BOOK&q=laptop")).andExpect(jsonPath("$.content", hasSize(0)));
+        // LIKE wildcards in the search text are matched literally
+        mvc.perform(get("/api/v1/products?q=%25")).andExpect(jsonPath("$.content", hasSize(0)));
+        mvc.perform(get("/api/v1/products?type=TOASTER")).andExpect(status().isBadRequest());
     }
 
     @Test

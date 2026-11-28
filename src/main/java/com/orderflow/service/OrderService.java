@@ -78,6 +78,12 @@ public class OrderService {
             throw new InvalidStatusTransitionException(
                     "Order #" + orderId + " cannot move from " + current + " to " + next);
         }
+        // Checkout still owns an order whose payment is in flight: it settles it, or the sweeper fails it
+        // and releases the stock. Cancelling here as well would release the same stock twice.
+        if (order.getPaymentStatus() == PaymentStatus.PENDING) {
+            throw new InvalidStatusTransitionException(
+                    "Order #" + orderId + " is still waiting for its payment to complete");
+        }
         if ((next == DeliveryStatus.SHIPPED || next == DeliveryStatus.DELIVERED)
                 && order.getPaymentStatus() != PaymentStatus.PAID) {
             throw new InvalidStatusTransitionException("Order #" + orderId + " has not been paid");

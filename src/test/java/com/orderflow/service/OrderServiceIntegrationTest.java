@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import com.orderflow.model.Order;
 import com.orderflow.model.PaymentStatus;
 import com.orderflow.model.Product;
 import com.orderflow.model.User;
+import com.orderflow.repository.OrderRepository;
 import com.orderflow.repository.PaymentRepository;
 import com.orderflow.support.IntegrationTest;
 import com.orderflow.support.TestFixtures;
@@ -34,6 +36,8 @@ class OrderServiceIntegrationTest {
     CartService cartService;
     @Autowired
     PaymentRepository paymentRepository;
+    @Autowired
+    OrderRepository orderRepository;
 
     private User alice;
     private Product laptop;
@@ -83,6 +87,25 @@ class OrderServiceIntegrationTest {
         assertThat(cancelled.getPaymentStatus()).isEqualTo(PaymentStatus.REFUNDED);
         assertThat(paymentRepository.findByOrderId(order.getId()).orElseThrow().getStatus())
                 .isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(fixtures.stockOf(laptop)).isEqualTo(5);
+    }
+
+    @Test
+    void orderWithPaymentInFlightCannotBeCancelledSoStockIsReleasedOnlyOnce() {
+        Order order = paidOrder(2);
+        // Simulate a checkout whose gateway call never returned: payment still PENDING, stock reserved
+        Order inFlight = orderRepository.findById(order.getId()).orElseThrow();
+        inFlight.setPaymentStatus(PaymentStatus.PENDING);
+        inFlight.setOrderDate(LocalDateTime.now().minusHours(1));
+        orderRepository.save(inFlight);
+        assertThat(fixtures.stockOf(laptop)).isEqualTo(3);
+
+        assertThatThrownBy(() -> orderService.updateDeliveryStatus(order.getId(), DeliveryStatus.CANCELLED))
+                .isInstanceOf(InvalidStatusTransitionException.class);
+        assertThat(fixtures.stockOf(laptop)).isEqualTo(3);
+
+        // The sweeper fails the abandoned checkout and releases its stock exactly once
+        assertThat(checkoutService.releaseAbandonedReservations()).isEqualTo(1);
         assertThat(fixtures.stockOf(laptop)).isEqualTo(5);
     }
 

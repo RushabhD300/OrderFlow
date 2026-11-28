@@ -7,6 +7,8 @@ WORKDIR /workspace
 COPY pom.xml ./
 # Download dependencies in their own layer so code changes don't re-download them
 RUN mvn -B -q dependency:go-offline
+# The frontend-maven-plugin builds the React app (frontend/) into the WAR during package
+COPY frontend frontend
 COPY src src
 RUN mvn -B -q package -DskipTests
 
