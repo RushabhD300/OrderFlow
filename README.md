@@ -7,6 +7,12 @@ buyers race for the last unit. Customers double-click Pay. The payment provider 
 charge. It is a Spring Boot API and a React + TypeScript storefront shipped as one deployable, with a Stripe
 integration, load tests and CI on real MySQL.
 
+**Live demo: [orderflow-du12.onrender.com](https://orderflow-du12.onrender.com)**. Sign up for an account,
+add something to the cart and pay with the test card `4242 4242 4242 4242` (any future expiry, any CVC). It
+runs on Render's free tier with Aiven MySQL and payments use the built-in mock gateway. The free instance
+sleeps after 15 minutes without traffic, and waking it can take a few minutes. The admin console isn't public;
+see the screenshots below.
+
 **Stack:** Java 21 · Spring Boot 3.4 · Spring Security · JPA / Hibernate · MySQL · Flyway · Stripe ·
 Caffeine · Bucket4j · Micrometer · React 19 · TypeScript · Vite · Docker · GitHub Actions · Testcontainers · k6
 
@@ -174,8 +180,8 @@ covered. The weakest package is `web` (77%), mostly the JSP controllers' error b
 <img src="docs/images/ci-run.png" alt="GitHub Actions run: tests on MySQL, frontend, Docker image and deploy jobs all green" width="100%">
 
 The workflow run for the latest merge to `main`. Tests run on MySQL 8.4 through Testcontainers, and the image
-build only starts once both test jobs pass. The deploy job is green because it skips itself until the Render
-deploy hook is configured; the app isn't hosted yet.
+build only starts once both test jobs pass. In this run the deploy job skipped itself because the Render deploy
+hook wasn't configured yet; it is now, so every merge to `main` that passes CI redeploys the live demo.
 
 ## How checkout works
 
@@ -436,5 +442,8 @@ docs/images/      screenshots used in this README
 - Order events are in memory; a transactional outbox would make email delivery survive a crash.
 - 3-D Secure challenges are treated as declines, because the synchronous flow has no browser round trip.
 - The load tests ran on a single laptop alongside the database; numbers on dedicated hosts will differ.
-- The app isn't deployed yet. The Render blueprint (`render.yaml`) and the CI deploy job are ready but unused.
+- The hosted demo serves only the React app. The legacy JSP pages work locally, but on Render's free tier
+  (a fraction of one CPU) rendering them hangs, so they aren't part of the demo.
+- The free hosting tier sleeps when idle and takes a few minutes to wake, which is why the performance
+  numbers above come from local runs and not from the demo.
 - Not yet done: product images on S3 and a Playwright end-to-end test.
