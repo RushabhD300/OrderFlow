@@ -45,7 +45,7 @@ With the cache on, throughput is **4.4×** higher and p95 latency **3.3×** lowe
 
 | Run | Buyers | Stock | Reached checkout (double-clicked) | Units sold | Paid orders | Gateway charges | Oversold | Duplicate orders | Inconsistent double-clicks | Failed requests | Checkout p95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 5 runs | 200 each | 50 each | 76–154 per run (594 total) | 50 each | 50 each | 50 each | 0 | 0 | 0 | 0.00% | 157–570 ms |
+| 5 runs | 200 each | 50 each | 76–154 per run (594 total) | 50 each | 50 each | 50 each | 0 | 0 | 0 | 0 of 6,263 | 157–570 ms |
 | 1 run | 500 | 100 | 327 | 100 | 100 | 100 | 0 | 0 | 0 | 0 of 3,169 | 885 ms |
 
 1,500 buyers raced in total. 921 of them got the product into their cart before it sold out and double-clicked
