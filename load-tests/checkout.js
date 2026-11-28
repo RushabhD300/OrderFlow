@@ -16,6 +16,7 @@ const STOCK = Number(__ENV.STOCK || 50)
 const PASSWORD = 'load-test-password'
 
 const checkoutDuration = new Trend('checkout_duration', true)
+const reachedCheckout = new Counter('buyers_reached_checkout')
 const ordersPaid = new Counter('orders_paid')
 const soldOut = new Counter('sold_out_responses')
 const duplicateOrders = new Counter('duplicate_orders')
@@ -93,6 +94,7 @@ export default function ({ productId, run: RUN }) {
   }
 
   // The double-click: two concurrent checkouts with one key
+  reachedCheckout.add(1)
   const key = `k-${RUN}-${i}`
   const request = {
     method: 'POST',

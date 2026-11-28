@@ -43,13 +43,14 @@ With the cache on, throughput is **4.4×** higher and p95 latency **3.3×** lowe
 
 ### Flash sale: every buyer double-clicks Pay
 
-| Run | Buyers | Stock | Units sold | Paid orders | Gateway charges | Oversold | Duplicate orders | Inconsistent double-clicks | Failed requests | Checkout p95 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 5 runs | 200 each | 50 each | 50 each | 50 each | 50 each | 0 | 0 | 0 | 0.00% | 157–570 ms |
-| 1 run | 500 | 100 | 100 | 100 | 100 | 0 | 0 | 0 | 0 of 3,169 | 885 ms |
+| Run | Buyers | Stock | Reached checkout (double-clicked) | Units sold | Paid orders | Gateway charges | Oversold | Duplicate orders | Inconsistent double-clicks | Failed requests | Checkout p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 runs | 200 each | 50 each | 76–154 per run (594 total) | 50 each | 50 each | 50 each | 0 | 0 | 0 | 0.00% | 157–570 ms |
+| 1 run | 500 | 100 | 327 | 100 | 100 | 100 | 0 | 0 | 0 | 0 of 3,169 | 885 ms |
 
-That's 1,500 buyers and 3,000 concurrent checkout requests in total, with 350 units sold, and every unit
-matched exactly one paid order and one charge.
+1,500 buyers raced in total. 921 of them got the product into their cart before it sold out and double-clicked
+Pay, which made 1,842 concurrent checkout requests. The rest were turned away at "add to cart". Exactly 350 units
+were sold, and every unit matched exactly one paid order and one charge.
 
 ## Bugs these tests found
 
