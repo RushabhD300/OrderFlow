@@ -28,6 +28,29 @@ integration, load tests and CI on real MySQL.
 - **Five correctness bugs found and fixed, each with a regression test.** Three surfaced only on real MySQL
   or under k6 load; two came from code review. See [Engineering decisions](#engineering-decisions).
 
+## Proof
+
+Screenshots of the actual runs behind the numbers above, so you can check them rather than take them on trust.
+
+### Tests: 105 backend, 0 failures
+
+<img src="docs/images/tests-backend.png" alt="./mvnw verify: 105 tests, 0 failures, BUILD SUCCESS" width="80%">
+
+`./mvnw verify` on 2026-11-28. Look for `CheckoutIntegrationTest` (concurrent buyers and double-submits),
+`PaymentRecoveryTest` (timeouts and the sweeper) and `StripePaymentGatewayTest` (the real Stripe SDK against a
+local stub).
+
+### Coverage: 88.8% of lines, 79.7% of branches
+
+<img src="docs/images/coverage.png" alt="JaCoCo report: 141 of 1,258 lines missed, 71 of 349 branches missed" width="100%">
+
+The JaCoCo report from the same run, with nothing excluded. The checkout logic in `service` has 95% of its lines
+covered. The weakest package is `web` (76%), mostly the JSP controllers' error branches.
+
+### Front-end tests: 21 passing
+
+<img src="docs/images/tests-frontend.png" alt="Vitest: 6 files, 21 tests passed" width="80%">
+
 ## Architecture
 
 ```mermaid
