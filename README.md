@@ -42,7 +42,7 @@ Caffeine · Bucket4j · Micrometer · React 19 · TypeScript · Vite · Docker �
   stays pending until a signed Stripe webhook or a scheduled sweeper learns the real outcome from Stripe.
 - **Catalog caching with measured results.** With Caffeine, the catalog serves 19,473 req/s at 7.0 ms p95.
   Without it, the same test gets 4,450 req/s at 23.1 ms (4.4× more throughput, 3.3× lower p95).
-- **Tests and CI.** 105 backend tests (88.8% line and 79.7% branch coverage) and 21 front-end tests. GitHub
+- **Tests and CI.** 107 backend tests (88.9% line and 79.7% branch coverage) and 21 front-end tests. GitHub
   Actions runs the backend suite on MySQL 8.4 through Testcontainers for every push and pull request.
 - **Five correctness bugs found and fixed, each with a regression test.** Three appeared only on real MySQL
   or under k6 load. The other two came from reviewing the payment-timeout and admin-cancel paths. See
@@ -150,20 +150,20 @@ or a double-click gets two different answers.
 
 Drawn from the k6 summary files of these two runs.
 
-### Tests: 105 backend, 0 failures
+### Tests: 107 backend, 0 failures
 
-<img src="docs/images/tests-backend.png" alt="./mvnw verify: 105 tests, 0 failures, BUILD SUCCESS" width="80%">
+<img src="docs/images/tests-backend.png" alt="./mvnw verify: 107 tests, 0 failures, BUILD SUCCESS" width="80%">
 
 `./mvnw verify` on 2026-11-28. Look for `CheckoutIntegrationTest` (concurrent buyers and double-submits),
 `PaymentRecoveryTest` (timeouts and the sweeper) and `StripePaymentGatewayTest` (the real Stripe SDK against a
 local stub).
 
-### Coverage: 88.8% of lines, 79.7% of branches
+### Coverage: 88.9% of lines, 79.7% of branches
 
-<img src="docs/images/coverage.png" alt="JaCoCo report: 141 of 1,258 lines missed, 71 of 349 branches missed" width="100%">
+<img src="docs/images/coverage.png" alt="JaCoCo report: 140 of 1,258 lines missed, 71 of 349 branches missed" width="100%">
 
 The JaCoCo report from the same run, with nothing excluded. The checkout logic in `service` has 95% of its lines
-covered. The weakest package is `web` (76%), mostly the JSP controllers' error branches.
+covered. The weakest package is `web` (77%), mostly the JSP controllers' error branches.
 
 ### Front-end tests: 21 passing
 
@@ -384,7 +384,7 @@ being confirmed, `402` for a decline, `409` when stock runs out, and `429` when 
 ## Testing
 
 ```bash
-./mvnw verify                 # 105 tests on H2 + JaCoCo report (target/site/jacoco)
+./mvnw verify                 # 107 tests on H2 + JaCoCo report (target/site/jacoco)
 ./mvnw verify -Dit.db=mysql   # the same tests on MySQL 8.4 via Testcontainers (needs Docker); CI runs this
 cd frontend && npm test       # 21 Vitest + React Testing Library tests
 ```
