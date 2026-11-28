@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build: compile and package the executable WAR (embedded Tomcat + JSP) ----
-FROM eclipse-temurin:21-jdk AS build
+# Official Maven image (same Maven version as the wrapper), so the build doesn't download Maven itself
+FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
-COPY mvnw pom.xml ./
-COPY .mvn .mvn
+COPY pom.xml ./
 # Download dependencies in their own layer so code changes don't re-download them
-RUN ./mvnw -B -q dependency:go-offline
+RUN mvn -B -q dependency:go-offline
 COPY src src
-RUN ./mvnw -B -q package -DskipTests
+RUN mvn -B -q package -DskipTests
 
 # ---- Run: small JRE image, non-root user ----
 FROM eclipse-temurin:21-jre
