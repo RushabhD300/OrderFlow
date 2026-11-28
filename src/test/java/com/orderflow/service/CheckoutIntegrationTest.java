@@ -204,6 +204,30 @@ class CheckoutIntegrationTest {
     }
 
     @Test
+    void doubleSubmitForTheLastUnitNeverAnswersSoldOutToTheBuyerWhoGotIt() throws Exception {
+        // Found by the k6 flash-sale test: the twin request waits on the product row lock, then sees
+        // stock 0 and must replay the order its twin just placed instead of reporting "sold out".
+        for (int round = 0; round < 5; round++) {
+            fixtures.reset();
+            admin = fixtures.admin();
+            User alice = fixtures.customer("alice");
+            Product lastOne = fixtures.product(admin, "Console", 1, "499.00");
+            cartService.addItem(alice.getId(), lastOne.getId(), 1);
+
+            List<Callable<CheckoutResult>> attempts = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                attempts.add(() -> checkoutService.checkout(alice.getId(), "double-click", TestFixtures.GOOD_CARD));
+            }
+            List<Outcome> outcomes = runConcurrently(attempts);
+
+            assertThat(outcomes).allSatisfy(o -> assertThat(o.error).isNull());
+            assertThat(outcomes.stream().map(o -> o.result.order().getId()).distinct()).hasSize(1);
+            assertThat(paymentRepository.count()).isEqualTo(1);
+            assertThat(fixtures.stockOf(lastOne)).isZero();
+        }
+    }
+
+    @Test
     void abandonedReservationsAreReleased() {
         User alice = fixtures.customer("alice");
         Product laptop = fixtures.product(admin, "Laptop", 3, "10.00");

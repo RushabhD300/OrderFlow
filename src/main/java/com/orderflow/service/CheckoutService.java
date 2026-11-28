@@ -127,6 +127,15 @@ public class CheckoutService {
             Order winner = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key)
                     .orElseThrow(() -> e);
             return replay(winner);
+        } catch (InsufficientStockException e) {
+            // A twin request with the same key may have taken the last unit while this one waited on
+            // the product row lock. Its order committed before the lock was released, so it is
+            // visible now: answer with that order, not "sold out" to the buyer who just bought it.
+            Optional<Order> twin = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key);
+            if (twin.isPresent()) {
+                return replay(twin.get());
+            }
+            throw e;
         }
 
         PaymentResult result = paymentService.charge(reservation.orderId(), reservation.total(), payment);
