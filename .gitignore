@@ -36,3 +36,6 @@ build/
 .env
 application-local.properties
 .DS_Store
+
+### Personal notes (not for the public repo) ###
+PROJECT_BRIEF.md

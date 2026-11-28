@@ -4,7 +4,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>${empty product ? "Add" : "Edit"} Product - Ecommerce Application</title>
+    <title>${empty product ? "Add" : "Edit"} Product - OrderFlow</title>
     <style>
         body {
             font-family: Arial, sans-serif;

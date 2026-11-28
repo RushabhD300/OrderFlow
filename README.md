@@ -1,6 +1,6 @@
-# E-Commerce Platform (Spring Boot)
+# OrderFlow
 
-A role-based e-commerce application with a server-rendered UI (JSP) and a versioned REST API.
+OrderFlow is a role-based e-commerce application with a server-rendered UI (JSP) and a versioned REST API.
 Customers browse products, manage a cart and pay at checkout. Admins manage the catalog and
 move orders through their delivery lifecycle.
 
@@ -92,8 +92,8 @@ requests send the `XSRF-TOKEN` cookie value back in the `X-XSRF-TOKEN` header.
 ## Project layout
 
 ```
-src/main/java/com/example/ecommerce/
-├── EcommerceApplication.java      entry point
+src/main/java/com/orderflow/
+├── OrderFlowApplication.java      entry point
 ├── web/          JSP page controllers (/users, /customer, /admin) + flash-message error handler
 ├── api/          REST controllers (/api/v1/**) + RFC 7807 error handler
 ├── service/      business logic: User, Product, Cart, Checkout, Order, Payment
@@ -113,7 +113,7 @@ src/main/resources/
 
 src/main/webapp/WEB-INF/views/     JSP pages (login, register, main, customer/*, admin/*)
 
-src/test/java/com/example/ecommerce/   tests mirror the main packages; support/ has shared fixtures
+src/test/java/com/orderflow/   tests mirror the main packages; support/ has shared fixtures
 src/test/resources/application-test.properties   H2 test database
 ```
 

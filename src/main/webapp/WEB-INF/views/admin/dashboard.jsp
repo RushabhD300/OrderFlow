@@ -4,7 +4,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Admin Dashboard - Ecommerce Application</title>
+    <title>Admin Dashboard - OrderFlow</title>
     <style>
         body {
             font-family: Arial, sans-serif;

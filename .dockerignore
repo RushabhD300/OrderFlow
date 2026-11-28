@@ -1,0 +1,13 @@
+target/
+.git/
+.github/
+.idea/
+.settings/
+.vscode/
+.classpath
+.project
+.factorypath
+.env
+*.iml
+.DS_Store
+PROJECT_BRIEF.md

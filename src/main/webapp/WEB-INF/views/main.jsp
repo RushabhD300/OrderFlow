@@ -4,7 +4,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Main Page - Ecommerce Application</title>
+    <title>Main Page - OrderFlow</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -71,7 +71,7 @@
         
         <h1>Welcome, <c:out value="${username}"/>!</h1>
         
-        <p>This is the main page of the Ecommerce Application.</p>
+        <p>This is the main page of OrderFlow.</p>
         
         <c:if test="${role == 'ADMIN'}">
             <p><a href="/admin/dashboard">Go to Admin Dashboard</a></p>

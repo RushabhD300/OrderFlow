@@ -4,7 +4,7 @@
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Login - Ecommerce Application</title>
+    <title>Login - OrderFlow</title>
     <style>
         body {
             font-family: Arial, sans-serif;
