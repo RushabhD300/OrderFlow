@@ -48,6 +48,7 @@ describe('CheckoutPage', () => {
     const api = mockApi({
       'GET /api/v1/me': () => json(customer),
       'GET /api/v1/cart': () => json(cart),
+      'GET /api/v1/payments/config': () => json({ provider: 'mock', publishableKey: null }),
       'POST /api/v1/checkout': () => json(order, 201),
       'GET /api/v1/orders/42': () => json(order),
     })
@@ -67,6 +68,7 @@ describe('CheckoutPage', () => {
     const api = mockApi({
       'GET /api/v1/me': () => json(customer),
       'GET /api/v1/cart': () => json(cart),
+      'GET /api/v1/payments/config': () => json({ provider: 'mock', publishableKey: null }),
       'POST /api/v1/checkout': () => {
         attempts += 1
         if (attempts === 1) throw new TypeError('Failed to fetch')
@@ -91,6 +93,7 @@ describe('CheckoutPage', () => {
     const api = mockApi({
       'GET /api/v1/me': () => json(customer),
       'GET /api/v1/cart': () => json(cart),
+      'GET /api/v1/payments/config': () => json({ provider: 'mock', publishableKey: null }),
       'POST /api/v1/checkout': () => problem(402, 'Payment failed: card_declined', { orderId: 9 }),
     })
     renderCheckout()
@@ -110,6 +113,7 @@ describe('CheckoutPage', () => {
     mockApi({
       'GET /api/v1/me': () => json(customer),
       'GET /api/v1/cart': () => json(cart),
+      'GET /api/v1/payments/config': () => json({ provider: 'mock', publishableKey: null }),
       'POST /api/v1/checkout': () => problem(409, 'Not enough stock available for Console'),
     })
     renderCheckout()
@@ -121,10 +125,28 @@ describe('CheckoutPage', () => {
     expect(screen.getByRole('link', { name: 'Review your cart' })).toBeInTheDocument()
   })
 
+  it('tells the buyer when the payment is still being confirmed (202)', async () => {
+    const pending = { ...order, paymentStatus: 'PENDING' }
+    mockApi({
+      'GET /api/v1/me': () => json(customer),
+      'GET /api/v1/cart': () => json(cart),
+      'GET /api/v1/payments/config': () => json({ provider: 'mock', publishableKey: null }),
+      'POST /api/v1/checkout': () => json(pending, 202),
+      'GET /api/v1/orders/42': () => json(pending),
+    })
+    renderCheckout()
+
+    const user = await fillCard()
+    await user.click(screen.getByRole('button', { name: /Pay/ }))
+
+    expect(await screen.findByText(/confirming the payment/)).toBeInTheDocument()
+  })
+
   it('shows field errors from server-side validation', async () => {
     mockApi({
       'GET /api/v1/me': () => json(customer),
       'GET /api/v1/cart': () => json(cart),
+      'GET /api/v1/payments/config': () => json({ provider: 'mock', publishableKey: null }),
       'POST /api/v1/checkout': () => problem(400, 'Validation failed', { errors: { cvc: 'must be 3 or 4 digits' } }),
     })
     renderCheckout()

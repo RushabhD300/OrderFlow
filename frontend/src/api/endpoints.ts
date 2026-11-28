@@ -1,11 +1,12 @@
 import { request, toQuery } from './client'
 import type {
-  CardInput,
   Cart,
+  CheckoutPayment,
   DeliveryStatus,
   Order,
   OrderSearch,
   Page,
+  PaymentConfig,
   Product,
   ProductInput,
   ProductType,
@@ -31,6 +32,10 @@ export const productApi = {
   get: (id: number) => request<Product>(`/api/v1/products/${id}`),
 }
 
+export const paymentApi = {
+  config: () => request<PaymentConfig>('/api/v1/payments/config'),
+}
+
 export const cartApi = {
   get: () => request<Cart>('/api/v1/cart'),
   add: (productId: number, quantity: number) =>
@@ -42,10 +47,10 @@ export const cartApi = {
 
 export const orderApi = {
   // The same Idempotency-Key on a retry returns the original order instead of charging again
-  checkout: (card: CardInput, idempotencyKey: string) =>
+  checkout: (payment: CheckoutPayment, idempotencyKey: string) =>
     request<Order>('/api/v1/checkout', {
       method: 'POST',
-      body: card,
+      body: payment,
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
   mine: (page = 0) => request<Page<Order>>(`/api/v1/orders${toQuery({ page, size: 10 })}`),
