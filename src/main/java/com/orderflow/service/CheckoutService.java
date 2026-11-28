@@ -3,6 +3,7 @@ package com.orderflow.service;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,8 +37,8 @@ import com.orderflow.repository.UserRepository;
  * Turns a cart into a paid order.
  *
  * <ol>
- *   <li>Transaction 1 records the order (PENDING payment) and reserves stock with conditional
- *       UPDATEs, so concurrent buyers can never oversell.</li>
+ *   <li>Transaction 1 reserves stock with conditional UPDATEs, so concurrent buyers can never
+ *       oversell, then records the order (PENDING payment).</li>
  *   <li>The payment gateway is called with no transaction open.</li>
  *   <li>Transaction 2 marks the order PAID and empties the cart, or marks it FAILED and
  *       releases the reserved stock.</li>
@@ -153,15 +154,23 @@ public class CheckoutService {
         }
         order.setTotalAmount(total);
 
-        // Flush now so a duplicate idempotency key fails here, before any stock is touched
-        orderRepository.saveAndFlush(order);
-
-        for (CartItem cartItem : cart.getItems()) {
+        // Reserve stock before inserting the order. The conditional UPDATE takes an exclusive row
+        // lock, so concurrent buyers queue on the product row and the losers see 0 rows updated.
+        // Inserting order_items first would take a shared lock on the product (foreign-key check)
+        // and two buyers upgrading shared locks to exclusive deadlock on MySQL/InnoDB.
+        // Rows are locked in product-id order so carts sharing products can't deadlock each other.
+        List<CartItem> byProductId = cart.getItems().stream()
+                .sorted(Comparator.comparing(item -> item.getProduct().getId()))
+                .toList();
+        for (CartItem cartItem : byProductId) {
             Product product = cartItem.getProduct();
             if (productRepository.decrementStock(product.getId(), cartItem.getQuantity()) == 0) {
                 throw new InsufficientStockException("Not enough stock available for " + product.getName());
             }
         }
+
+        // A duplicate idempotency key fails here and rolls back the stock reserved above
+        orderRepository.saveAndFlush(order);
 
         paymentService.startPayment(order, card);
         return new Reservation(order.getId(), total);
