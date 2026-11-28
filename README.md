@@ -301,7 +301,7 @@ The app reads `.env` on startup, and real environment variables override it. Doc
 ```
 
 - React storefront: http://localhost:8080/app/
-- JSP pages: http://localhost:8080
+- JSP pages: http://localhost:8080/users/login (the site root opens the React app)
 - Swagger UI: http://localhost:8080/swagger-ui.html
 
 Flyway creates the schema, and an `admin` account is created from `ADMIN_PASSWORD`. To get sample products
