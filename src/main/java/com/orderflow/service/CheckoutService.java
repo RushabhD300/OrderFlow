@@ -10,12 +10,16 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.micrometer.core.instrument.Timer;
+
+import com.orderflow.event.OrderPaidEvent;
 import com.orderflow.exception.InsufficientStockException;
 import com.orderflow.exception.InvalidRequestException;
 import com.orderflow.exception.PaymentFailedException;
@@ -26,7 +30,7 @@ import com.orderflow.model.Order;
 import com.orderflow.model.OrderItem;
 import com.orderflow.model.PaymentStatus;
 import com.orderflow.model.Product;
-import com.orderflow.payment.CardDetails;
+import com.orderflow.payment.PaymentMethod;
 import com.orderflow.payment.PaymentResult;
 import com.orderflow.repository.CartRepository;
 import com.orderflow.repository.OrderRepository;
@@ -66,11 +70,14 @@ public class CheckoutService {
     private final PaymentService paymentService;
     private final TransactionTemplate transaction;
     private final Duration reservationTimeout;
+    private final CheckoutMetrics metrics;
+    private final ApplicationEventPublisher events;
 
     public CheckoutService(CartRepository cartRepository, ProductRepository productRepository,
             OrderRepository orderRepository, UserRepository userRepository, PaymentService paymentService,
             PlatformTransactionManager transactionManager,
-            @Value("${checkout.reservation-timeout:PT15M}") Duration reservationTimeout) {
+            @Value("${checkout.reservation-timeout:PT15M}") Duration reservationTimeout, CheckoutMetrics metrics,
+            ApplicationEventPublisher events) {
         this.cartRepository = cartRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
@@ -78,9 +85,33 @@ public class CheckoutService {
         this.paymentService = paymentService;
         this.transaction = new TransactionTemplate(transactionManager);
         this.reservationTimeout = reservationTimeout;
+        this.metrics = metrics;
+        this.events = events;
     }
 
-    public CheckoutResult checkout(Long customerId, String idempotencyKey, CardDetails card) {
+    public CheckoutResult checkout(Long customerId, String idempotencyKey, PaymentMethod payment) {
+        Timer.Sample sample = metrics.start();
+        String outcome = "error";
+        try {
+            CheckoutResult result = placeOrder(customerId, idempotencyKey, payment);
+            outcome = !result.created() ? "replayed"
+                    : result.order().getPaymentStatus() == PaymentStatus.PAID ? "paid" : "pending";
+            return result;
+        } catch (PaymentFailedException e) {
+            outcome = "declined";
+            throw e;
+        } catch (InsufficientStockException e) {
+            outcome = "out_of_stock";
+            throw e;
+        } catch (InvalidRequestException e) {
+            outcome = "invalid";
+            throw e;
+        } finally {
+            metrics.recordCheckout(sample, outcome);
+        }
+    }
+
+    private CheckoutResult placeOrder(Long customerId, String idempotencyKey, PaymentMethod payment) {
         String key = requireValidKey(idempotencyKey);
 
         Optional<Order> existing = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key);
@@ -90,16 +121,33 @@ public class CheckoutService {
 
         Reservation reservation;
         try {
-            reservation = transaction.execute(status -> reserve(customerId, key, card));
+            reservation = transaction.execute(status -> reserve(customerId, key, payment));
         } catch (DataIntegrityViolationException e) {
             // A concurrent request with the same key committed first: return its order
             Order winner = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key)
                     .orElseThrow(() -> e);
             return replay(winner);
+        } catch (InsufficientStockException | InvalidRequestException e) {
+            // A twin request with the same key may have won while this one was in flight: it took the
+            // last unit while this one waited on the product row lock ("sold out"), or it finished and
+            // emptied the cart before this one read it ("cart is empty"). Either way its order is
+            // committed and visible now, so answer with that order instead of an error for a purchase
+            // that went through. Both races were found by the k6 flash-sale test on MySQL.
+            Optional<Order> twin = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key);
+            if (twin.isPresent()) {
+                return replay(twin.get());
+            }
+            throw e;
         }
 
-        PaymentResult result = paymentService.charge(reservation.orderId(), reservation.total(), card);
-        Order order = transaction.execute(status -> complete(customerId, reservation.orderId(), result));
+        PaymentResult result = paymentService.charge(reservation.orderId(), reservation.total(), payment);
+        if (result.isUnknown()) {
+            // The provider never answered. The stock stays reserved and the order PENDING until a
+            // webhook or the reservation sweeper learns the real outcome from the provider.
+            log.warn("Payment outcome unknown for order {}; leaving it pending", reservation.orderId());
+            return new CheckoutResult(orderRepository.findById(reservation.orderId()).orElseThrow(), true);
+        }
+        Order order = transaction.execute(status -> complete(reservation.orderId(), result));
 
         if (!result.success()) {
             throw new PaymentFailedException(order.getId(), result.failureReason());
@@ -117,17 +165,39 @@ public class CheckoutService {
         LocalDateTime cutoff = LocalDateTime.now().minus(reservationTimeout);
         List<Long> stale = orderRepository.findByPaymentStatusAndOrderDateBefore(PaymentStatus.PENDING, cutoff)
                 .stream().map(Order::getId).toList();
+        int released = 0;
         for (Long orderId : stale) {
-            transaction.executeWithoutResult(status ->
-                    complete(null, orderId, PaymentResult.failed("abandoned_reservation")));
+            // Ask the provider first: a checkout that lost its answer may still have been charged
+            PaymentResult actual = paymentService.reconcile(orderId);
+            if (actual.isUnknown()) {
+                log.warn("Payment for order {} still unknown; will retry on the next sweep", orderId);
+                continue;
+            }
+            PaymentResult outcome = actual.success() ? actual : PaymentResult.failed("abandoned_reservation");
+            transaction.executeWithoutResult(status -> complete(orderId, outcome));
+            if (!actual.success()) {
+                released++;
+            }
         }
-        if (!stale.isEmpty()) {
-            log.warn("Released stock for {} abandoned checkout(s)", stale.size());
+        if (released > 0) {
+            metrics.reservationsReleased(released);
+            log.warn("Released stock for {} abandoned checkout(s)", released);
         }
-        return stale.size();
+        return released;
     }
 
-    private Reservation reserve(Long customerId, String key, CardDetails card) {
+    /**
+     * Settles a PENDING order with an outcome learned outside the checkout request (e.g. a provider
+     * webhook). Safe to call repeatedly and concurrently: only the first call changes anything.
+     */
+    public Order settle(Long orderId, PaymentResult result) {
+        if (result.isUnknown()) {
+            throw new IllegalArgumentException("Cannot settle an order with an unknown payment outcome");
+        }
+        return transaction.execute(status -> complete(orderId, result));
+    }
+
+    private Reservation reserve(Long customerId, String key, PaymentMethod payment) {
         Cart cart = cartRepository.findByCustomerId(customerId)
                 .filter(c -> !c.getItems().isEmpty())
                 .orElseThrow(() -> new InvalidRequestException("Your cart is empty. Please add products before checkout."));
@@ -172,12 +242,12 @@ public class CheckoutService {
         // A duplicate idempotency key fails here and rolls back the stock reserved above
         orderRepository.saveAndFlush(order);
 
-        paymentService.startPayment(order, card);
+        paymentService.startPayment(order, payment);
         return new Reservation(order.getId(), total);
     }
 
-    private Order complete(Long customerId, Long orderId, PaymentResult result) {
-        Order order = orderRepository.findById(orderId).orElseThrow();
+    private Order complete(Long orderId, PaymentResult result) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow();
         if (order.getPaymentStatus() != PaymentStatus.PENDING) {
             return order; // already settled by another path
         }
@@ -185,7 +255,9 @@ public class CheckoutService {
 
         if (result.success()) {
             order.setPaymentStatus(PaymentStatus.PAID);
-            cartRepository.findByCustomerId(customerId).ifPresent(cart -> cart.getItems().clear());
+            cartRepository.findByCustomerId(order.getCustomer().getId()).ifPresent(cart -> cart.getItems().clear());
+            // Delivered to listeners only if this transaction commits
+            events.publishEvent(new OrderPaidEvent(orderId));
         } else {
             order.setPaymentStatus(PaymentStatus.FAILED);
             order.setDeliveryStatus(DeliveryStatus.CANCELLED);

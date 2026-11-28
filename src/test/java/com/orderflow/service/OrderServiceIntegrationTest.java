@@ -91,7 +91,7 @@ class OrderServiceIntegrationTest {
     }
 
     @Test
-    void orderWithPaymentInFlightCannotBeCancelledSoStockIsReleasedOnlyOnce() {
+    void orderWithPaymentInFlightCannotBeCancelledAndIsSettledFromTheProvider() {
         Order order = paidOrder(2);
         // Simulate a checkout whose gateway call never returned: payment still PENDING, stock reserved
         Order inFlight = orderRepository.findById(order.getId()).orElseThrow();
@@ -104,8 +104,13 @@ class OrderServiceIntegrationTest {
                 .isInstanceOf(InvalidStatusTransitionException.class);
         assertThat(fixtures.stockOf(laptop)).isEqualTo(3);
 
-        // The sweeper fails the abandoned checkout and releases its stock exactly once
-        assertThat(checkoutService.releaseAbandonedReservations()).isEqualTo(1);
+        // The sweeper asks the provider, learns the charge went through, and settles the order as paid
+        assertThat(checkoutService.releaseAbandonedReservations()).isZero();
+        assertThat(orderRepository.findById(order.getId()).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(fixtures.stockOf(laptop)).isEqualTo(3);
+
+        // Now it can be cancelled: refunded and restocked exactly once
+        orderService.updateDeliveryStatus(order.getId(), DeliveryStatus.CANCELLED);
         assertThat(fixtures.stockOf(laptop)).isEqualTo(5);
     }
 

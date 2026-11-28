@@ -2,6 +2,7 @@ package com.orderflow.support;
 
 import java.math.BigDecimal;
 
+import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -28,20 +29,24 @@ public class TestFixtures {
     private final CartRepository cartRepository;
     private final ProductRepository productRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CacheManager cacheManager;
 
     public TestFixtures(JdbcTemplate jdbc, UserRepository userRepository, CartRepository cartRepository,
-            ProductRepository productRepository, PasswordEncoder passwordEncoder) {
+            ProductRepository productRepository, PasswordEncoder passwordEncoder, CacheManager cacheManager) {
         this.jdbc = jdbc;
         this.userRepository = userRepository;
         this.cartRepository = cartRepository;
         this.productRepository = productRepository;
         this.passwordEncoder = passwordEncoder;
+        this.cacheManager = cacheManager;
     }
 
     public void reset() {
         for (String table : new String[] { "payments", "order_items", "orders", "cart_items", "carts", "products", "users" }) {
             jdbc.update("DELETE FROM " + table);
         }
+        // Cached catalog responses would otherwise leak between tests
+        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
     }
 
     public User admin() {

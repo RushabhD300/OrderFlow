@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.orderflow.model.Order;
 import com.orderflow.model.Payment;
 import com.orderflow.model.PaymentStatus;
-import com.orderflow.payment.CardDetails;
+import com.orderflow.payment.PaymentMethod;
 import com.orderflow.payment.PaymentGateway;
 import com.orderflow.payment.PaymentRequest;
 import com.orderflow.payment.PaymentResult;
@@ -26,12 +26,14 @@ public class PaymentService {
     private final PaymentGateway gateway;
     private final PaymentRepository paymentRepository;
     private final String currency;
+    private final CheckoutMetrics metrics;
 
     public PaymentService(PaymentGateway gateway, PaymentRepository paymentRepository,
-            @Value("${payment.currency:USD}") String currency) {
+            @Value("${payment.currency:USD}") String currency, CheckoutMetrics metrics) {
         this.gateway = gateway;
         this.paymentRepository = paymentRepository;
         this.currency = currency;
+        this.metrics = metrics;
     }
 
     /**
@@ -43,7 +45,7 @@ public class PaymentService {
     }
 
     @Transactional
-    public Payment startPayment(Order order, CardDetails card) {
+    public Payment startPayment(Order order, PaymentMethod method) {
         Payment payment = new Payment();
         payment.setOrder(order);
         payment.setAmount(order.getTotalAmount());
@@ -51,17 +53,29 @@ public class PaymentService {
         payment.setStatus(PaymentStatus.PENDING);
         payment.setProvider(gateway.name());
         payment.setIdempotencyKey(gatewayKey(order.getId()));
-        payment.setCardLast4(card.last4());
+        payment.setCardLast4(method.last4());
         return paymentRepository.save(payment);
     }
 
     /** Called outside any database transaction so a slow provider never holds row locks. */
-    public PaymentResult charge(Long orderId, BigDecimal amount, CardDetails card) {
+    public PaymentResult charge(Long orderId, BigDecimal amount, PaymentMethod method) {
         try {
-            return gateway.charge(new PaymentRequest(orderId, amount, currency, card, gatewayKey(orderId)));
+            PaymentRequest request = new PaymentRequest(orderId, amount, currency, method, gatewayKey(orderId));
+            return metrics.timeGateway(gateway.name(), () -> gateway.charge(request), PaymentResult::success);
         } catch (RuntimeException e) {
-            log.error("Payment gateway error for order {}", orderId, e);
-            return PaymentResult.failed("gateway_error");
+            // No answer is not a decline: the charge may have gone through. Leave it for reconcile().
+            log.error("Payment gateway error for order {}; outcome unknown", orderId, e);
+            return PaymentResult.unknown("gateway_error");
+        }
+    }
+
+    /** Asks the provider for the outcome of an order's earlier charge attempt. */
+    public PaymentResult reconcile(Long orderId) {
+        try {
+            return gateway.lookup(orderId, gatewayKey(orderId));
+        } catch (RuntimeException e) {
+            log.warn("Could not reconcile payment for order {}; will retry", orderId, e);
+            return PaymentResult.unknown("gateway_error");
         }
     }
 

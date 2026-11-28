@@ -13,6 +13,8 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@stripe/react-stripe-js": "^3.11.0",
+    "@stripe/stripe-js": "^5.10.0",
     "@tanstack/react-query": "^5.108.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

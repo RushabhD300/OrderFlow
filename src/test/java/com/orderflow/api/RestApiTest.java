@@ -1,5 +1,7 @@
 package com.orderflow.api;
 
+import java.math.BigDecimal;
+
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -7,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -96,6 +99,24 @@ class RestApiTest {
     }
 
     @Test
+    void catalogResponsesAreCachedAndAdminWritesEvictThem() throws Exception {
+        mvc.perform(get("/api/v1/products/" + laptop.getId())).andExpect(jsonPath("$.price").value(10.00));
+
+        // A change that bypasses the service (e.g. stock moved by checkout) is served stale until the TTL...
+        laptop = productRepository.findById(laptop.getId()).orElseThrow();
+        laptop.setPrice(new BigDecimal("12.00"));
+        productRepository.save(laptop);
+        mvc.perform(get("/api/v1/products/" + laptop.getId())).andExpect(jsonPath("$.price").value(10.00));
+
+        // ...but an admin edit evicts the cache immediately
+        mvc.perform(asAdmin(put("/api/v1/admin/products/" + laptop.getId())).content("""
+                {"name":"Laptop","description":"d","type":"ELECTRONICS","quantity":5,"price":15.00,"brandName":"Acme"}
+                """)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/products/" + laptop.getId())).andExpect(jsonPath("$.price").value(15.00));
+        mvc.perform(get("/api/v1/products")).andExpect(jsonPath("$.content[0].price").value(15.00));
+    }
+
+    @Test
     void protectedEndpointsReturnStatusCodesNotRedirects() throws Exception {
         mvc.perform(get("/api/v1/cart")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/admin/orders").with(user(TestFixtures.principal(alice)))).andExpect(status().isForbidden());
@@ -147,6 +168,28 @@ class RestApiTest {
                 .andExpect(jsonPath("$.errors.cardNumber").exists())
                 .andExpect(jsonPath("$.errors.expMonth").exists())
                 .andExpect(jsonPath("$.errors.cvc").exists());
+        // Missing details, or a token mixed with card fields, are both rejected
+        mvc.perform(asAlice(post("/api/v1/checkout")).header("Idempotency-Key", "k").content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.paymentDetailsComplete").exists());
+        mvc.perform(asAlice(post("/api/v1/checkout")).header("Idempotency-Key", "k")
+                .content("{\"paymentMethodId\":\"pm_card_visa\",\"cvc\":\"123\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void checkoutAcceptsAProviderPaymentMethodInsteadOfACard() throws Exception {
+        cartService.addItem(alice.getId(), laptop.getId(), 1);
+
+        mvc.perform(asAlice(post("/api/v1/checkout")).header("Idempotency-Key", "pm-1")
+                .content("{\"paymentMethodId\":\"pm_card_visa\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"));
+
+        cartService.addItem(alice.getId(), laptop.getId(), 1);
+        mvc.perform(asAlice(post("/api/v1/checkout")).header("Idempotency-Key", "pm-2")
+                .content("{\"paymentMethodId\":\"pm_card_chargeDeclined\"}"))
+                .andExpect(status().isPaymentRequired());
     }
 
     @Test

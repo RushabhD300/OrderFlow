@@ -87,6 +87,14 @@ export interface CardInput {
   cvc: string
 }
 
+/** Demo card fields for the mock gateway, or a Stripe PaymentMethod id created by Stripe Elements. */
+export type CheckoutPayment = CardInput | { paymentMethodId: string }
+
+export interface PaymentConfig {
+  provider: 'mock' | 'stripe'
+  publishableKey: string | null
+}
+
 export interface RegisterInput {
   username: string
   email: string
