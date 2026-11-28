@@ -127,10 +127,12 @@ public class CheckoutService {
             Order winner = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key)
                     .orElseThrow(() -> e);
             return replay(winner);
-        } catch (InsufficientStockException e) {
-            // A twin request with the same key may have taken the last unit while this one waited on
-            // the product row lock. Its order committed before the lock was released, so it is
-            // visible now: answer with that order, not "sold out" to the buyer who just bought it.
+        } catch (InsufficientStockException | InvalidRequestException e) {
+            // A twin request with the same key may have won while this one was in flight: it took the
+            // last unit while this one waited on the product row lock ("sold out"), or it finished and
+            // emptied the cart before this one read it ("cart is empty"). Either way its order is
+            // committed and visible now, so answer with that order instead of an error for a purchase
+            // that went through. Both races were found by the k6 flash-sale test on MySQL.
             Optional<Order> twin = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key);
             if (twin.isPresent()) {
                 return replay(twin.get());

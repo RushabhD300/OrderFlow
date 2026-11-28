@@ -82,6 +82,28 @@ class CheckoutServiceTest {
         verify(paymentService, never()).charge(any(), any(), any());
     }
 
+    @Test
+    void twinThatFinishedFirstIsReplayedInsteadOfReportingAnEmptyCart() {
+        // Not there at the first look-up; by the time this request reads the cart, its twin has paid
+        // and emptied it
+        Order twin = order(42L, PaymentStatus.PAID);
+        when(orderRepository.findByCustomerIdAndIdempotencyKey(1L, "key-1"))
+                .thenReturn(Optional.empty(), Optional.of(twin));
+
+        CheckoutService.CheckoutResult result = checkoutService.checkout(1L, "key-1", TestFixtures.GOOD_CARD);
+
+        assertThat(result.order()).isSameAs(twin);
+        assertThat(result.created()).isFalse();
+        verify(paymentService, never()).charge(any(), any(), any());
+    }
+
+    @Test
+    void emptyCartWithoutATwinIsStillAnError() {
+        assertThatThrownBy(() -> checkoutService.checkout(1L, "key-1", TestFixtures.GOOD_CARD))
+                .isInstanceOf(InvalidRequestException.class)
+                .hasMessageContaining("cart is empty");
+    }
+
     private static Order order(Long id, PaymentStatus status) {
         Order order = new Order();
         order.setId(id);
