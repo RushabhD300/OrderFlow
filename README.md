@@ -51,6 +51,20 @@ covered. The weakest package is `web` (76%), mostly the JSP controllers' error b
 
 <img src="docs/images/tests-frontend.png" alt="Vitest: 6 files, 21 tests passed" width="80%">
 
+### Flash sale: 500 buyers, 100 units, every buyer double-clicks Pay
+
+<img src="docs/images/k6-flash-sale.png" alt="k6 flash sale output: 100 sold, 100 paid orders, 100 charges, all thresholds count==0" width="80%">
+
+Real k6 output (the progress lines are cut). The first highlighted line is read back from the server after the
+run: units sold, paid orders and successful charges all equal the stock. The four thresholds fail the run if a
+single unit is oversold, a buyer gets two orders, or a double-click gets two different answers.
+
+### Catalog: 4.4× the throughput with the cache
+
+<img src="docs/images/k6-catalog.png" alt="Bar chart: 19,473 vs 4,450 requests per second; p95 7.0 vs 23.1 ms" width="100%">
+
+Drawn from the k6 summary files of the two runs in [load-tests/README.md](load-tests/README.md).
+
 ## Architecture
 
 ```mermaid
@@ -149,7 +163,8 @@ checkout never reads the cache.
 ## Performance
 
 Measured with k6 on MySQL 9.7. The app, the database and k6 shared one Apple M3 laptop, so treat absolute
-numbers as a floor. Full method and runs are in [load-tests/README.md](load-tests/README.md).
+numbers as a floor. Full method and runs are in [load-tests/README.md](load-tests/README.md); the raw k6
+output is under [Proof](#proof).
 
 | Scenario | Result |
 | --- | --- |
