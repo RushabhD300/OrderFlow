@@ -11,8 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.orderflow.dto.request.ProductRequest;
 import com.orderflow.exception.ResourceNotFoundException;
 import com.orderflow.model.Product;
+import com.orderflow.model.ProductType;
 import com.orderflow.repository.CartItemRepository;
 import com.orderflow.repository.ProductRepository;
+import com.orderflow.repository.ProductSpecifications;
 import com.orderflow.repository.UserRepository;
 
 @Service
@@ -36,6 +38,10 @@ public class ProductService {
 
     public Page<Product> listActive(Pageable pageable) {
         return productRepository.findByActiveTrue(pageable);
+    }
+
+    public Page<Product> searchActive(String text, ProductType type, Pageable pageable) {
+        return productRepository.findAll(ProductSpecifications.activeMatching(text, type), pageable);
     }
 
     public Product getActive(Long id) {

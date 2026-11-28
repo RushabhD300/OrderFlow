@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.orderflow.dto.response.PageResponse;
 import com.orderflow.dto.request.ProductRequest;
 import com.orderflow.dto.response.ProductResponse;
+import com.orderflow.model.ProductType;
 import com.orderflow.security.AppUserDetails;
 import com.orderflow.service.ProductService;
 
@@ -31,10 +32,12 @@ public class ProductApiController {
         this.productService = productService;
     }
 
+    /** Optional filters: q matches name, brand or description (case-insensitive); type is exact. */
     @GetMapping("/api/v1/products")
-    public PageResponse<ProductResponse> list(@RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return PageResponse.from(productService.listActive(ApiPaging.of(page, size, Sort.by("id"))),
+    public PageResponse<ProductResponse> list(@RequestParam(required = false) String q,
+            @RequestParam(required = false) ProductType type,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return PageResponse.from(productService.searchActive(q, type, ApiPaging.of(page, size, Sort.by("id"))),
                 ProductResponse::from);
     }
 
