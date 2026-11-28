@@ -20,3 +20,20 @@ services:
         value: "true"
       - key: DEMO_PASSWORD
         sync: false
+      # Optional: real Stripe payments in test mode (otherwise the built-in mock gateway is used).
+      # Webhook endpoint to register in Stripe: https://<your-service>.onrender.com/api/v1/payments/stripe/webhook
+      - key: PAYMENT_PROVIDER
+        value: mock
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      # Optional: SMTP for order confirmation emails (otherwise they are logged)
+      - key: SPRING_MAIL_HOST
+        sync: false
+      - key: SPRING_MAIL_USERNAME
+        sync: false
+      - key: SPRING_MAIL_PASSWORD
+        sync: false
