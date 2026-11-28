@@ -60,48 +60,47 @@ Caffeine · Bucket4j · Micrometer · React 19 · TypeScript · Vite · Docker �
 ## Architecture
 
 ```mermaid
-flowchart LR
-    SPA["React + TypeScript SPA<br/>(/app, built by Vite)"]
-    JSPB["Browser: JSP pages"]
-    SPA -. "card details (Stripe Elements iframe)" .-> Stripe[(Stripe)]
+flowchart TB
+    subgraph Clients["Browser"]
+        SPA["React + TypeScript SPA (/app)"]
+        JSPB["JSP pages"]
+    end
 
     subgraph Boot["Spring Boot 3.4 · one WAR, one origin"]
-        direction LR
         Sec["Spring Security filter chain<br/>session + CSRF · Bucket4j rate limits"]
         REST["REST controllers /api/v1<br/>RFC 7807 errors"]
         MVC["JSP controllers"]
+        Webhook["Stripe webhook<br/>HMAC-verified"]
         Catalog["CatalogService<br/>Caffeine cache, 5 s TTL"]
         Checkout["CheckoutService<br/>reserve · charge · settle"]
         Sweeper["@Scheduled sweeper<br/>every 5 min"]
         Pay["PaymentService"]
         Gateway{{"PaymentGateway<br/>Stripe | mock"}}
-        Webhook["Stripe webhook<br/>HMAC-verified"]
         Mail["OrderPaidEvent listener<br/>after commit, @Async"]
         Metrics["Micrometer<br/>/actuator/prometheus"]
 
-        Sec --> REST
-        Sec --> MVC
-        REST --> Catalog
-        REST --> Checkout
+        Sec --> REST & MVC
+        REST --> Catalog & Checkout
         MVC --> Checkout
-        Sweeper --> Checkout
         Webhook --> Checkout
+        Sweeper --> Checkout
         Checkout --> Pay --> Gateway
-        Checkout -. "publishes" .-> Mail
-        Checkout -. "timers, counters" .-> Metrics
+        Checkout -.-> Mail
+        Checkout -.-> Metrics
     end
 
-    SPA -->|"JSON, session cookie, X-XSRF-TOKEN"| Sec
+    SPA -- "JSON + session cookie + CSRF header" --> Sec
     JSPB --> Sec
-    Catalog --> DB[(MySQL · Flyway)]
-    Checkout -->|"TX 1: conditional UPDATE<br/>TX 2: SELECT ... FOR UPDATE"| DB
-    Gateway -->|"PaymentIntents (outside any transaction)"| Stripe
-    Stripe -->|"payment_intent.* events"| Webhook
+    SPA -. "card details via Stripe Elements" .-> Stripe
+    Catalog --> DB[("MySQL · Flyway")]
+    Checkout -- "TX 1: conditional UPDATE<br/>TX 2: SELECT ... FOR UPDATE" --> DB
+    Gateway -- "PaymentIntents, no transaction open" --> Stripe[("Stripe")]
+    Stripe -- "payment_intent.* events" --> Webhook
     Mail --> SMTP["SMTP, or log if unset"]
 ```
 
-The REST API, the JSP pages and the React app share one service layer. Cart and order services are left out of
-the diagram for readability.
+The REST API, the JSP pages and the React app share one service layer. Dotted arrows are asynchronous (the
+after-commit email event) or passive (metrics). Cart and order services are left out for readability.
 
 ## Performance and test evidence
 
