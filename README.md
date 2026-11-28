@@ -1,178 +1,252 @@
 # OrderFlow
 
-OrderFlow is a role-based e-commerce application with a React + TypeScript storefront, a
-server-rendered UI (JSP) and a versioned REST API. Customers browse products, manage a cart and pay
-at checkout. Admins manage the catalog and move orders through their delivery lifecycle.
+[![CI](https://github.com/RushabhD300/OrderFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/RushabhD300/OrderFlow/actions/workflows/ci.yml)
 
-**Stack:** Java 21 · Spring Boot 3.4 · Spring MVC · Spring Security · Spring Data JPA / Hibernate ·
-MySQL · Flyway · JSP/JSTL · springdoc-openapi · React 19 · TypeScript · Vite · TanStack Query ·
-Tailwind CSS · JUnit 5 · Mockito · MockMvc · Testcontainers · Vitest · React Testing Library · JaCoCo ·
-Docker · GitHub Actions
+OrderFlow is an e-commerce platform whose checkout is designed for the cases that break most stores. Concurrent
+buyers race for the last unit. Customers double-click Pay. The payment provider times out halfway through a
+charge. It is a Spring Boot API and a React + TypeScript storefront shipped as one deployable, with a Stripe
+integration, load tests and CI on real MySQL.
 
-## Features
+<p>
+  <img src="docs/images/catalog.png" alt="Catalog" width="49%">
+  <img src="docs/images/checkout-declined.png" alt="Checkout with a declined card" width="49%">
+  <img src="docs/images/order-placed.png" alt="Order placed" width="49%">
+  <img src="docs/images/admin-orders.png" alt="Admin order console" width="49%">
+</p>
 
-| Area | What it does |
-| --- | --- |
-| Auth | Spring Security form login, BCrypt password hashing, role-based route rules (`ADMIN` / `CUSTOMER`), CSRF protection, JSON login for API clients |
-| Catalog | Admin create / edit / soft-delete of products; optimistic locking (`@Version`) rejects stale edits |
-| Cart | Stock-checked add / update / remove, one line per product, ownership checks |
-| Checkout | Transactional stock reservation that can't oversell, mock payment gateway, idempotent retries |
-| Orders | Delivery lifecycle (`PENDING → SHIPPED → DELIVERED`, or `CANCELLED` with restock + refund), admin search by status, payment, customer and date range |
-| API | `/api/v1/**` JSON endpoints with RFC 7807 errors and Swagger UI; catalog search by text and type |
-| React app | Storefront and admin console at `/app/`, served by Spring Boot from the same WAR (see below) |
+## Highlights
+
+- **Zero oversells and zero duplicate charges under load.** In k6 flash sales on MySQL, 1,500 buyers raced
+  for 350 units. The 921 who reached checkout double-clicked Pay, sending 1,842 concurrent requests. Exactly 350
+  units were sold: 350 paid orders, 350 charges, 0 failed requests. [Results](load-tests/README.md)
+- **The catalog serves 4.4× the throughput with caching:** 19.5k req/s at 7 ms p95 with Caffeine, against
+  4.45k req/s at 23 ms without it.
+- **A provider timeout is never treated as a decline.** The order stays pending and is settled by a signed
+  Stripe webhook or by a sweeper that asks Stripe what happened.
+- **Tests:** 105 backend tests (88.8% line and 79.7% branch coverage) and 21 front-end tests. CI runs the
+  backend tests on MySQL 8.4 through Testcontainers.
+- **Five correctness bugs found and fixed, each with a regression test.** Three surfaced only on real MySQL
+  or under k6 load; two came from code review. See [Engineering decisions](#engineering-decisions).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["React + TypeScript SPA<br/>(/app, Vite build)"] -->|"session cookie + CSRF header"| API
+    Browser -. "card data (Stripe Elements iframe)" .-> Stripe[(Stripe)]
+    JSP["JSP pages"] --> API
+    subgraph Boot["Spring Boot 3.4 (one WAR, one origin)"]
+        API["REST API /api/v1<br/>RFC 7807 errors"] --> RL["Bucket4j rate limits"]
+        API --> Cache["Caffeine catalog cache"]
+        API --> Checkout["CheckoutService"]
+        Checkout -->|"TX 1: reserve stock"| DB
+        Checkout -->|"no transaction open"| Gateway["PaymentGateway<br/>(Stripe | mock)"]
+        Checkout -->|"TX 2: settle (row lock)"| DB
+        Checkout -->|"OrderPaidEvent, after commit"| Email["@Async confirmation email"]
+        Webhook["Stripe webhook<br/>(HMAC-verified)"] --> Checkout
+        Sweeper["@Scheduled sweeper"] -->|"lookup, then settle"| Checkout
+        Metrics["Micrometer → /actuator/prometheus"]
+    end
+    Gateway --> Stripe
+    Stripe -->|"payment_intent.*"| Webhook
+    DB[(MySQL · Flyway)]
+```
 
 ## How checkout works
 
 ```
-POST /customer/checkout  or  POST /api/v1/checkout  (Idempotency-Key: <uuid>)
+POST /api/v1/checkout   Idempotency-Key: <uuid per attempt>
  │
- ├─ key already used by this customer? ──► return that order (no second charge)
+ ├─ key already used by this customer? ───────────────► replay that order (200), never charge again
  │
- ├─ TX 1 ─ UPDATE products SET quantity = quantity - n WHERE id = ? AND quantity >= n
- │         (products locked in id order); 0 rows updated ──► roll back (409, "not enough stock")
- │         insert order (payment PENDING); unique (customer_id, idempotency_key)
+ ├─ TX 1  UPDATE products SET quantity = quantity - n WHERE id = ? AND quantity >= n
+ │        (one row lock per product, taken in id order)  0 rows ─► 409 sold out
+ │        INSERT order (payment PENDING); unique (customer_id, idempotency_key)
+ │        lost a race to a same-key twin? ──────────────► replay the twin's order
  │
- ├─ call payment gateway   ◄── outside any DB transaction, so no row locks are held
+ ├─ charge the provider        ◄── outside any DB transaction: a slow provider holds no locks
  │
- └─ TX 2 ─ success: order PAID, cart emptied
-           decline: order FAILED + CANCELLED, stock released, cart kept (402)
+ ├─ provider never answered (timeout, outage)? ────────► 202, order stays PENDING, stock stays reserved
+ │
+ └─ TX 2  SELECT order FOR UPDATE, still PENDING?
+          paid     ─► PAID, cart emptied, OrderPaidEvent ─► email after commit         (201)
+          declined ─► FAILED + CANCELLED, stock released, cart kept                     (402)
+
+PENDING orders are settled later by the Stripe webhook (payment_intent.succeeded / payment_failed),
+or after 15 minutes by the sweeper, which asks Stripe for the order's PaymentIntent before releasing stock.
 ```
 
-* **No overselling:** the conditional `UPDATE` is atomic in the database. The test suite starts
-  10 concurrent buyers for the last unit and checks that exactly one succeeds and the other nine get
-  a clean out-of-stock error, on real MySQL in CI.
-* **No deadlocks:** stock is reserved *before* the order rows are inserted. Inserting `order_items`
-  first takes a shared lock on the product row (foreign-key check), and concurrent buyers then
-  deadlock upgrading it to the exclusive lock the `UPDATE` needs. The MySQL test run caught this;
-  H2 doesn't lock that way.
-* **Idempotency:** the cart page renders a fresh key into the checkout form, and API clients send
-  `Idempotency-Key`. A double-click, refresh or network retry returns the original order. If two
-  requests with the same key race, the unique constraint lets only one insert succeed and the other
-  returns the winner's order. The gateway gets a key derived from the order ID, so the provider
-  also deduplicates the charge.
-* **Crash safety:** a scheduled job releases stock held by checkouts whose payment never completed
-  (`checkout.reservation-timeout`, default 15 minutes).
+## Engineering decisions
+
+**The database prevents overselling, not the application.** Stock is reserved with a conditional `UPDATE ...
+WHERE quantity >= n`, which is atomic in InnoDB. There's no read-check-write in Java, so there's no window for
+two buyers to both see "1 left".
+
+**Reserve stock before inserting the order (bug 1, found by MySQL in CI).** Inserting `order_items` first takes
+a shared lock on the product row for the foreign-key check, and the `UPDATE` then needs an exclusive lock.
+Concurrent buyers deadlocked trying to upgrade their locks (InnoDB error 1213). H2 doesn't lock this way, so the
+problem appeared only once CI ran the tests on real MySQL. Products are locked in id order, so overlapping carts
+can't deadlock each other either.
+
+**Idempotency at two levels.** The client sends one `Idempotency-Key` per checkout attempt, enforced by a
+unique `(customer_id, idempotency_key)` constraint. The provider gets a key derived from the order id, so Stripe
+also deduplicates the charge. The React client resends the same key only when the outcome is unknown (network
+error or 5xx) and uses a new key after a definite answer.
+
+**A double-click must get one consistent answer (bugs 2 and 3, found by k6).** Two same-key submits race in
+two ways. In the first, the twin waits on the product row lock and then sees stock at 0. In the second, the twin
+reads the cart after the first submit has already emptied it. Either way the customer was shown "sold out" or
+"cart is empty" for a purchase that went through. Checkout now replays the committed same-key order whenever
+reserving fails for one of those reasons.
+
+**No answer is not a decline (bug 4).** A gateway timeout used to fail the order and release its stock, even
+though the card may have been charged. `PaymentResult` now has three outcomes: SUCCEEDED, FAILED and UNKNOWN.
+Unknown orders stay PENDING until the webhook or the sweeper learns the real outcome from Stripe.
+
+**Settling is row-locked and idempotent.** The checkout thread, a webhook redelivery and the sweeper can race
+on the same order. `SELECT ... FOR UPDATE` makes the "still PENDING?" check and the update a single step. A
+concurrency test that settles one order from six threads fails 3 out of 3 runs without the lock.
+
+**Admins can't cancel a payment in flight (bug 5).** Cancelling a PENDING-payment order released its stock,
+and the sweeper later released the same stock again.
+
+**Side effects run after commit.** The confirmation email is a `@TransactionalEventListener(AFTER_COMMIT)` on a
+bounded `@Async` pool, so a rolled-back checkout never emails and a slow SMTP server never delays a request.
+The trade-off: an in-memory event is lost if the process dies between commit and send. A transactional outbox
+is the documented next step.
+
+**Card data never touches the server.** With Stripe, Elements creates the PaymentMethod inside Stripe's
+iframe and the API receives only a `pm_` id. The Stripe gateway refuses raw card numbers. Webhooks are
+authenticated by their HMAC signature, which is why that one endpoint is public and CSRF-exempt.
+
+**The cache never causes an oversell.** The catalog cache holds immutable DTOs (never JPA entities). Entries
+expire after 5 seconds and admin writes evict them immediately. Displayed stock can lag by up to the TTL, but
+checkout never reads the cache.
+
+## Performance
+
+Measured with k6 on MySQL 9.7. The app, the database and k6 shared one Apple M3 laptop, so treat absolute
+numbers as a floor. Full method and runs are in [load-tests/README.md](load-tests/README.md).
+
+| Scenario | Result |
+| --- | --- |
+| Catalog, 50 users, cache on | **19,473 req/s**, p95 **7.0 ms**, 0 errors in 1.17M requests |
+| Catalog, 50 users, cache off | 4,450 req/s, p95 23.1 ms |
+| Flash sale, 5 × 200 buyers for 50 units | 50 sold, 50 paid orders, 50 charges, every run; checkout p95 157–570 ms |
+| Flash sale, 500 buyers for 100 units | 100 sold, 100 paid orders, 100 charges; 0 of 3,169 requests failed; p95 885 ms |
+
+## Tech stack
+
+| Layer | Technologies |
+| --- | --- |
+| Backend | Java 21, Spring Boot 3.4, Spring MVC, Spring Security, Spring Data JPA / Hibernate, Flyway, MySQL |
+| Payments | Stripe PaymentIntents and webhooks (stripe-java), in-process mock gateway for the demo |
+| Reliability | Caffeine, Bucket4j, Micrometer + Prometheus, Spring events with `@Async`, `@Scheduled` |
+| Front end | React 19, TypeScript, Vite, TanStack Query, React Router, Tailwind CSS, Stripe Elements; JSP pages kept |
+| Testing | JUnit 5, Mockito, MockMvc, Testcontainers (MySQL 8.4), H2, JaCoCo, Vitest, React Testing Library, k6 |
+| Delivery | Docker (multi-stage, non-root), GitHub Actions, Render blueprint |
 
 ## Running locally
 
-Requirements: JDK 21+, Maven, MySQL 8+ (or Docker).
+Requirements: JDK 21+, MySQL 8+ (or Docker). Node isn't needed, because Maven downloads its own.
 
 ```bash
 cp .env.example .env          # set DB_PASSWORD and ADMIN_PASSWORD
-docker compose up -d          # optional: starts MySQL on localhost:3306
-mvn spring-boot:run
+docker compose up -d          # optional: MySQL on localhost:3306
+./mvnw spring-boot:run
 ```
 
-Open http://localhost:8080. Flyway creates or upgrades the schema on startup. An `admin` account is
-created from `ADMIN_PASSWORD` if no admin exists. Customers sign up at `/users/register`.
+- React storefront: http://localhost:8080/app/
+- JSP pages: http://localhost:8080
+- Swagger UI: http://localhost:8080/swagger-ui.html
 
-**Test cards** (mock gateway, any future expiry and any CVC):
+Flyway creates the schema, and an `admin` account is created from `ADMIN_PASSWORD`. To get sample products
+and a `demo` customer, set `APP_DEMO_ENABLED=true` and `DEMO_PASSWORD`.
 
-| Card | Result |
-| --- | --- |
-| `4242 4242 4242 4242` | Approved |
-| `4000 0000 0000 0002` | Declined (`card_declined`) |
-| `4000 0000 0000 9995` | Declined (`insufficient_funds`) |
+**Demo cards** (mock gateway, any future expiry and any CVC): `4242 4242 4242 4242` is approved,
+`4000 0000 0000 0002` is declined, and `4000 0000 0000 9995` fails with insufficient funds.
 
-### React app
+**Stripe test mode:** set `PAYMENT_PROVIDER=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` and
+`STRIPE_WEBHOOK_SECRET`. To forward webhooks locally, run
+`stripe listen --forward-to localhost:8080/api/v1/payments/stripe/webhook`.
 
-Spring Boot serves the production build at http://localhost:8080/app/. `mvn package` builds it with
-a project-local Node (frontend-maven-plugin), so the WAR is the only deployable. For front-end work,
-run the Vite dev server, which proxies `/api` and `/users` to Spring Boot on port 8080:
+**Front-end development:** `cd frontend && npm install && npm run dev` serves http://localhost:5173/app/ and
+proxies the API to port 8080. Skip the front-end build in Maven with `-Dskip.installnodenpm -Dskip.npm`.
 
-```bash
-cd frontend
-npm install
-npm run dev                   # http://localhost:5173/app/
-npm test                      # Vitest + React Testing Library
-```
+### Configuration
 
-The app uses the same session login as the JSP pages: form login with `Accept: application/json`,
-the session cookie, and the `XSRF-TOKEN` cookie echoed back as `X-XSRF-TOKEN`. Checkout keeps one
-`Idempotency-Key` per attempt and resends it when the outcome is unknown (network error or 5xx), so
-retrying can't charge twice. Skip the front-end build for backend-only work with
-`mvn verify -Dskip.installnodenpm -Dskip.npm`.
-
-Card numbers are never stored or logged; only the last four digits are kept. The `PaymentGateway`
-interface lets a real provider (e.g. Stripe, behind `payment.provider=stripe`) replace the mock
-without changing callers.
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | MySQL connection | `localhost:3306/ecommerce`, `root` |
+| `ADMIN_PASSWORD` | creates the first admin account | none |
+| `APP_DEMO_ENABLED`, `DEMO_PASSWORD` | seed demo products and a `demo` customer | off |
+| `PAYMENT_PROVIDER` | `mock` or `stripe` | `mock` |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe keys | none |
+| `RATE_LIMIT_LOGIN`, `RATE_LIMIT_REGISTER`, `RATE_LIMIT_CHECKOUT` | requests per minute | 10, 5, 10 |
+| `SPRING_MAIL_HOST` (+ `_PORT`, `_USERNAME`, `_PASSWORD`) | SMTP for confirmation emails | logged instead |
 
 ## REST API
 
-Swagger UI: http://localhost:8080/swagger-ui.html
-
-| Method | Path | Role |
+| Method | Path | Access |
 | --- | --- | --- |
-| `GET` | `/api/v1/products?q=&type=&page=&size=` · `/api/v1/products/{id}` | public |
-| `POST` | `/api/v1/auth/register` | public |
-| `GET` | `/api/v1/me` | any |
-| `GET` `POST` `PATCH` `DELETE` | `/api/v1/cart` · `/api/v1/cart/items/{id}` | customer |
-| `POST` | `/api/v1/checkout` (header `Idempotency-Key`) → `201` new, `200` replay, `402` declined | customer |
-| `GET` | `/api/v1/orders` · `/api/v1/orders/{id}` | customer |
-| `POST` `PUT` `DELETE` | `/api/v1/admin/products/{id}` (`PUT` accepts `If-Match: <version>`) | admin |
-| `GET` | `/api/v1/admin/orders?status=&paymentStatus=&customer=&from=&to=` | admin |
-| `PATCH` | `/api/v1/admin/orders/{id}/status` | admin |
+| `GET` | `/api/v1/products?q=&type=&page=&size=`, `/api/v1/products/{id}` | public (cached) |
+| `POST` | `/api/v1/auth/register` | public (rate limited) |
+| `POST` | `/users/login` with `Accept: application/json` | public (rate limited) |
+| `GET` | `/api/v1/me` | logged in |
+| `GET` `POST` `PATCH` `DELETE` | `/api/v1/cart`, `/api/v1/cart/items/{id}` | customer |
+| `POST` | `/api/v1/checkout` (`Idempotency-Key` header; card fields or `paymentMethodId`) | customer (rate limited) |
+| `GET` | `/api/v1/orders`, `/api/v1/orders/{id}` | customer |
+| `POST` `PUT` `DELETE` | `/api/v1/admin/products/{id}` (`PUT` takes `If-Match: <version>`) | admin |
+| `GET` `PATCH` | `/api/v1/admin/orders?status=&paymentStatus=&customer=&from=&to=`, `/{id}/status` | admin |
+| `GET` | `/api/v1/payments/config` | public |
+| `POST` | `/api/v1/payments/stripe/webhook` | Stripe signature |
+| `GET` | `/actuator/health` (public), `/actuator/prometheus` (admin) | |
 
-Authentication is session-based: `POST /users/login` with `Accept: application/json`. State-changing
-requests send the `XSRF-TOKEN` cookie value back in the `X-XSRF-TOKEN` header.
+Checkout answers `201` for a new paid order, `200` for a replay of the same key, `202` when the payment is still
+being confirmed, `402` for a decline, `409` when stock runs out, and `429` when rate limited. Errors are RFC 7807
+`application/problem+json`.
+
+## Testing
+
+```bash
+./mvnw verify                 # 105 tests on H2 + JaCoCo report (target/site/jacoco)
+./mvnw verify -Dit.db=mysql   # the same tests on MySQL 8.4 via Testcontainers (needs Docker); CI runs this
+cd frontend && npm test       # 21 Vitest + React Testing Library tests
+k6 run load-tests/checkout.js # see load-tests/README.md
+```
+
+- **Concurrency:** 10 buyers racing for the last unit; same-key double-submits, including the last-unit and
+  emptied-cart races; six-thread settles of one order; deadlock-free ordering on MySQL.
+- **Payments:** the real Stripe SDK against a local stub of the Stripe API (request fields, idempotency header,
+  card-error vs outage mapping, search-based lookup, refunds). An offline webhook test covers Stripe being down
+  at checkout (202) followed by a signed `payment_intent.succeeded` (PAID), plus forged signatures.
+- **Recovery:** timeouts leave orders pending, and the sweeper settles them as paid, releases them, or waits,
+  depending on what the provider says.
+- **Web and security:** role rules, CSRF, BCrypt, rate limits (429 + `Retry-After`), SPA hosting, a
+  real-HTTP contract test of the React client's login flow, and a JSP smoke test on embedded Tomcat.
+- **Front end:** the API client (CSRF, problem+json), the idempotency-key policy, decline, out-of-stock and
+  pending messages, Stripe Elements sending only the PaymentMethod id, cart limits, and route guards.
 
 ## Project layout
 
 ```
 src/main/java/com/orderflow/
-├── OrderFlowApplication.java      entry point
-├── web/          JSP page controllers (/users, /customer, /admin) + flash-message error handler
-├── api/          REST controllers (/api/v1/**) + RFC 7807 error handler
-├── service/      business logic: User, Product, Cart, Checkout, Order, Payment
-├── repository/   Spring Data JPA repositories + Order/ProductSpecifications (dynamic filters)
-├── model/        JPA entities and enums
-├── dto/
-│   ├── request/  validated input (forms and JSON bodies)
-│   └── response/ JSON output shapes
-├── payment/      PaymentGateway interface + MockPaymentGateway
-├── security/     SecurityConfig, user details, login handlers, CSRF cookie filter
-├── exception/    BusinessException and its subclasses (each maps to an HTTP status)
-└── config/       MVC config, request logging, scheduling, startup data initializer
-
-src/main/resources/
-├── application.properties
-└── db/migration/                  Flyway migrations V1..V3
-
-src/main/webapp/WEB-INF/views/     JSP pages (login, register, main, customer/*, admin/*)
-
-src/test/java/com/orderflow/   tests mirror the main packages; support/ has shared fixtures
-src/test/resources/application-test.properties   H2 test database
-
-frontend/src/
-├── api/          typed fetch client (CSRF, RFC 7807 errors), endpoints, DTO types
-├── auth/         session auth context and role-based route guard
-├── pages/        catalog, product, cart, checkout, orders; admin/ products and orders
-├── components/   layout and UI primitives
-└── lib/          cart hook, idempotency-key policy, formatting
+├── api/          REST controllers, Stripe webhook, RFC 7807 error handler
+├── service/      Checkout (reserve / charge / settle / sweep), Catalog (cache), Cart, Order, Payment, metrics
+├── payment/      PaymentGateway, StripePaymentGateway, MockPaymentGateway, PaymentMethod types
+├── event/        OrderPaidEvent and the after-commit email listener
+├── security/     SecurityConfig, rate-limit filter, login handlers, CSRF cookie filter
+├── repository/   Spring Data JPA repositories, Specifications, row-locking queries
+├── config/       caching, async pool, scheduling, SPA hosting, demo data
+└── model/ dto/ exception/ web/ (JSP controllers)
+frontend/src/     React app: api/ client, auth/, pages/ (shop and admin), checkout/ (Stripe and demo forms)
+load-tests/       k6 scripts and results
 ```
 
-## Tests
+## Limitations and next steps
 
-```bash
-mvn verify                    # 73 tests on H2; coverage report at target/site/jacoco/index.html
-mvn verify -Dit.db=mysql      # the same tests on a real MySQL 8.4 container (Testcontainers, needs Docker)
-cd frontend && npm test       # 18 front-end tests
-```
-
-Locally the backend tests use in-memory H2 (MySQL mode) with the same Flyway migrations as
-production. CI runs them on real MySQL, plus the front-end lint, type check, tests and build, and
-the Docker image build.
-
-* **Unit tests:** cart rules, idempotency-key validation and replay, the order state machine,
-  mock gateway behaviour.
-* **Integration tests:** checkout success, decline and rollback; **concurrent buyers vs. last unit**;
-  **concurrent double-submit with one key**; release of abandoned reservations; refund on cancel.
-* **Security / web tests:** role rules, CSRF rejection, BCrypt storage, legacy password re-hash,
-  GET-delete blocked, cart ownership.
-* **API tests:** status codes, validation errors, idempotent `201`/`200`, `402` on decline.
-* **JSP smoke test:** real embedded Tomcat over HTTP, covering the full customer journey, admin pages
-  and output escaping (XSS).
-* **React client contract test:** real HTTP calls that log in and write to the cart exactly the way
-  the React client does (CSRF cookie and header, JSON login), plus SPA routing and cache headers.
-* **Front-end tests:** the API client, checkout idempotency-key handling, decline and out-of-stock
-  messages, cart stock limits, and route guards.
+- Rate-limit buckets and the catalog cache are per instance. Running several instances would need Redis.
+- Order events are in memory; a transactional outbox would make email delivery survive a crash.
+- 3-D Secure challenges are treated as declines, because the synchronous flow has no browser round trip.
+- The load tests ran on a single laptop alongside the database; numbers on dedicated hosts will differ.
+- Not yet done: product images on S3 and a Playwright end-to-end test.
