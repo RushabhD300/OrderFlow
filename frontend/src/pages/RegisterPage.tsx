@@ -29,7 +29,7 @@ export function RegisterPage() {
       <h1 className="mb-6 text-center text-2xl font-semibold tracking-tight">Create your account</h1>
       <Card>
         <form onSubmit={handleSubmit} className="space-y-4">
-          {register.error && !hasFieldErrors(register.error) && <ErrorMessage error={register.error} />}
+          {!hasFieldErrors(register.error) && <ErrorMessage error={register.error} />}
           <Field label="Username" error={fieldError(register.error, 'username')}>
             <Input value={form.username} onChange={set('username')} autoComplete="username" minLength={3} maxLength={50} required />
           </Field>

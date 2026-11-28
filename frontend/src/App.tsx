@@ -11,12 +11,15 @@ import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { OrderDetailPage } from './pages/OrderDetailPage'
 import { OrdersPage } from './pages/OrdersPage'
+import { AdminOrdersPage } from './pages/admin/AdminOrdersPage'
+import { AdminProductsPage } from './pages/admin/AdminProductsPage'
 import { ProductPage } from './pages/ProductPage'
 import { RegisterPage } from './pages/RegisterPage'
 
 const queryClient = createQueryClient()
 
 const customer = (page: React.ReactNode) => <RequireRole role="CUSTOMER">{page}</RequireRole>
+const admin = (page: React.ReactNode) => <RequireRole role="ADMIN">{page}</RequireRole>
 
 export function AppRoutes() {
   return (
@@ -30,6 +33,8 @@ export function AppRoutes() {
         <Route path="checkout" element={customer(<CheckoutPage />)} />
         <Route path="orders" element={customer(<OrdersPage />)} />
         <Route path="orders/:id" element={customer(<OrderDetailPage />)} />
+        <Route path="admin/products" element={admin(<AdminProductsPage />)} />
+        <Route path="admin/orders" element={admin(<AdminOrdersPage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
