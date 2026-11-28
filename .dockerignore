@@ -11,3 +11,5 @@ target/
 *.iml
 .DS_Store
 PROJECT_BRIEF.md
+frontend/node_modules/
+frontend/dist/
