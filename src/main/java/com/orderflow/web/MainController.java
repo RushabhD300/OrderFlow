@@ -6,7 +6,6 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import com.orderflow.security.AppUserDetails;
-import com.orderflow.security.LoginHandlers;
 
 @Controller
 public class MainController {
@@ -18,9 +17,10 @@ public class MainController {
         return "main";
     }
 
-    // Send each role to its own dashboard
+    // The React storefront is the front door. The JSP pages stay at their own paths (/users/login,
+    // /main and the role dashboards), and JSP logins still land on the role's dashboard.
     @GetMapping("/")
-    public String home(@AuthenticationPrincipal AppUserDetails user) {
-        return "redirect:" + LoginHandlers.homeFor(user.getRole());
+    public String home() {
+        return "redirect:/app/";
     }
 }

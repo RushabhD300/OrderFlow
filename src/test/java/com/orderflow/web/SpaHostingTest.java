@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.orderflow.support.IntegrationTest;
@@ -20,6 +21,19 @@ class SpaHostingTest {
 
     @Autowired
     MockMvc mvc;
+
+    @Test
+    @WithMockUser(username = "visitor")
+    void siteRootOpensTheReactAppForLoggedInUsers() throws Exception {
+        mvc.perform(get("/")).andExpect(redirectedUrl("/app/"));
+    }
+
+    @Test
+    void siteRootOpensTheReactAppForAnonymousVisitors() throws Exception {
+        mvc.perform(get("/")).andExpect(redirectedUrl("/app/"));
+        // The JSP login page is still served at its own path
+        mvc.perform(get("/users/login")).andExpect(status().isOk());
+    }
 
     @Test
     void appShellIsPublicAndNeverCached() throws Exception {
