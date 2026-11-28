@@ -1,11 +1,13 @@
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
+import { useCart } from '../lib/useCart'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-3 py-2 text-sm font-medium ${isActive ? 'bg-stone-100 text-stone-900' : 'text-stone-600 hover:text-stone-900'}`
 
 export function Layout() {
   const { user, logout } = useAuth()
+  const { itemCount } = useCart()
   const navigate = useNavigate()
 
   const handleLogout = async () => {
@@ -43,6 +45,11 @@ export function Layout() {
           <div className="flex items-center gap-2 text-sm">
             {user ? (
               <>
+                {user.role === 'CUSTOMER' && (
+                  <NavLink to="/cart" className={linkClass}>
+                    Cart{itemCount > 0 && <span className="ml-1 rounded-full bg-indigo-600 px-2 py-0.5 text-xs text-white">{itemCount}</span>}
+                  </NavLink>
+                )}
                 <span className="hidden text-stone-500 sm:inline">{user.username}</span>
                 <button onClick={handleLogout} className="rounded-md px-3 py-2 font-medium text-stone-600 hover:text-stone-900">
                   Log out
