@@ -65,7 +65,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
                 // The React app's static files; it calls the API, which enforces access per endpoint
                 .requestMatchers(HttpMethod.GET, "/app", "/app/**").permitAll()
-                .requestMatchers("/admin/**", "/api/v1/admin/**").hasRole("ADMIN")
+                .requestMatchers("/admin/**", "/api/v1/admin/**", "/actuator/**").hasRole("ADMIN")
                 .requestMatchers("/customer/**", "/api/v1/cart/**", "/api/v1/checkout", "/api/v1/orders/**")
                     .hasRole("CUSTOMER")
                 .anyRequest().authenticated())

@@ -26,12 +26,14 @@ public class PaymentService {
     private final PaymentGateway gateway;
     private final PaymentRepository paymentRepository;
     private final String currency;
+    private final CheckoutMetrics metrics;
 
     public PaymentService(PaymentGateway gateway, PaymentRepository paymentRepository,
-            @Value("${payment.currency:USD}") String currency) {
+            @Value("${payment.currency:USD}") String currency, CheckoutMetrics metrics) {
         this.gateway = gateway;
         this.paymentRepository = paymentRepository;
         this.currency = currency;
+        this.metrics = metrics;
     }
 
     /**
@@ -58,7 +60,8 @@ public class PaymentService {
     /** Called outside any database transaction so a slow provider never holds row locks. */
     public PaymentResult charge(Long orderId, BigDecimal amount, CardDetails card) {
         try {
-            return gateway.charge(new PaymentRequest(orderId, amount, currency, card, gatewayKey(orderId)));
+            PaymentRequest request = new PaymentRequest(orderId, amount, currency, card, gatewayKey(orderId));
+            return metrics.timeGateway(gateway.name(), () -> gateway.charge(request), PaymentResult::success);
         } catch (RuntimeException e) {
             log.error("Payment gateway error for order {}", orderId, e);
             return PaymentResult.failed("gateway_error");

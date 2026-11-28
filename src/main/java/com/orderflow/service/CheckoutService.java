@@ -16,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import io.micrometer.core.instrument.Timer;
+
 import com.orderflow.exception.InsufficientStockException;
 import com.orderflow.exception.InvalidRequestException;
 import com.orderflow.exception.PaymentFailedException;
@@ -66,11 +68,12 @@ public class CheckoutService {
     private final PaymentService paymentService;
     private final TransactionTemplate transaction;
     private final Duration reservationTimeout;
+    private final CheckoutMetrics metrics;
 
     public CheckoutService(CartRepository cartRepository, ProductRepository productRepository,
             OrderRepository orderRepository, UserRepository userRepository, PaymentService paymentService,
             PlatformTransactionManager transactionManager,
-            @Value("${checkout.reservation-timeout:PT15M}") Duration reservationTimeout) {
+            @Value("${checkout.reservation-timeout:PT15M}") Duration reservationTimeout, CheckoutMetrics metrics) {
         this.cartRepository = cartRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
@@ -78,9 +81,31 @@ public class CheckoutService {
         this.paymentService = paymentService;
         this.transaction = new TransactionTemplate(transactionManager);
         this.reservationTimeout = reservationTimeout;
+        this.metrics = metrics;
     }
 
     public CheckoutResult checkout(Long customerId, String idempotencyKey, CardDetails card) {
+        Timer.Sample sample = metrics.start();
+        String outcome = "error";
+        try {
+            CheckoutResult result = placeOrder(customerId, idempotencyKey, card);
+            outcome = result.created() ? "paid" : "replayed";
+            return result;
+        } catch (PaymentFailedException e) {
+            outcome = "declined";
+            throw e;
+        } catch (InsufficientStockException e) {
+            outcome = "out_of_stock";
+            throw e;
+        } catch (InvalidRequestException e) {
+            outcome = "invalid";
+            throw e;
+        } finally {
+            metrics.recordCheckout(sample, outcome);
+        }
+    }
+
+    private CheckoutResult placeOrder(Long customerId, String idempotencyKey, CardDetails card) {
         String key = requireValidKey(idempotencyKey);
 
         Optional<Order> existing = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key);
@@ -122,6 +147,7 @@ public class CheckoutService {
                     complete(null, orderId, PaymentResult.failed("abandoned_reservation")));
         }
         if (!stale.isEmpty()) {
+            metrics.reservationsReleased(stale.size());
             log.warn("Released stock for {} abandoned checkout(s)", stale.size());
         }
         return stale.size();

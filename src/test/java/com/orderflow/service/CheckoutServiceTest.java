@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.util.Optional;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +41,8 @@ class CheckoutServiceTest {
         paymentService = mock(PaymentService.class);
         checkoutService = new CheckoutService(mock(CartRepository.class), mock(ProductRepository.class),
                 orderRepository, mock(UserRepository.class), paymentService,
-                mock(PlatformTransactionManager.class), Duration.ofMinutes(15));
+                mock(PlatformTransactionManager.class), Duration.ofMinutes(15),
+                new CheckoutMetrics(new SimpleMeterRegistry()));
     }
 
     @ParameterizedTest
