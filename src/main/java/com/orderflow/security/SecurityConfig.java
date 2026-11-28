@@ -23,6 +23,8 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import com.orderflow.api.StripeWebhookController;
+
 import jakarta.servlet.DispatcherType;
 
 @Configuration
@@ -63,6 +65,9 @@ public class SecurityConfig {
                 // Liveness/readiness for the hosting platform; other actuator endpoints stay protected
                 .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/products/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/v1/payments/config").permitAll()
+                // Authenticated by the Stripe-Signature HMAC, not a session
+                .requestMatchers(HttpMethod.POST, StripeWebhookController.PATH).permitAll()
                 // The React app's static files; it calls the API, which enforces access per endpoint
                 .requestMatchers(HttpMethod.GET, "/app", "/app/**").permitAll()
                 .requestMatchers("/admin/**", "/api/v1/admin/**", "/actuator/**").hasRole("ADMIN")
@@ -81,6 +86,8 @@ public class SecurityConfig {
                 .deleteCookies("JSESSIONID"))
             // Cookie-based tokens work for JSP forms (hidden field) and for a JS client (X-XSRF-TOKEN header)
             .csrf(csrf -> csrf
+                // Server-to-server call from Stripe: no browser session to forge, signature-checked instead
+                .ignoringRequestMatchers(StripeWebhookController.PATH)
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)

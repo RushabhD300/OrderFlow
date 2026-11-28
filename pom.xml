@@ -36,6 +36,7 @@
 		<frontend-maven-plugin.version>1.15.1</frontend-maven-plugin.version>
 		<node.version>v22.12.0</node.version>
 		<bucket4j.version>8.17.0</bucket4j.version>
+		<stripe-java.version>29.5.0</stripe-java.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -78,6 +79,11 @@
 			<groupId>com.bucket4j</groupId>
 			<artifactId>bucket4j_jdk17-core</artifactId>
 			<version>${bucket4j.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.stripe</groupId>
+			<artifactId>stripe-java</artifactId>
+			<version>${stripe-java.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
