@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.orderflow.model.Order;
 import com.orderflow.model.Payment;
 import com.orderflow.model.PaymentStatus;
-import com.orderflow.payment.CardDetails;
+import com.orderflow.payment.PaymentMethod;
 import com.orderflow.payment.PaymentGateway;
 import com.orderflow.payment.PaymentRequest;
 import com.orderflow.payment.PaymentResult;
@@ -45,7 +45,7 @@ public class PaymentService {
     }
 
     @Transactional
-    public Payment startPayment(Order order, CardDetails card) {
+    public Payment startPayment(Order order, PaymentMethod method) {
         Payment payment = new Payment();
         payment.setOrder(order);
         payment.setAmount(order.getTotalAmount());
@@ -53,14 +53,14 @@ public class PaymentService {
         payment.setStatus(PaymentStatus.PENDING);
         payment.setProvider(gateway.name());
         payment.setIdempotencyKey(gatewayKey(order.getId()));
-        payment.setCardLast4(card.last4());
+        payment.setCardLast4(method.last4());
         return paymentRepository.save(payment);
     }
 
     /** Called outside any database transaction so a slow provider never holds row locks. */
-    public PaymentResult charge(Long orderId, BigDecimal amount, CardDetails card) {
+    public PaymentResult charge(Long orderId, BigDecimal amount, PaymentMethod method) {
         try {
-            PaymentRequest request = new PaymentRequest(orderId, amount, currency, card, gatewayKey(orderId));
+            PaymentRequest request = new PaymentRequest(orderId, amount, currency, method, gatewayKey(orderId));
             return metrics.timeGateway(gateway.name(), () -> gateway.charge(request), PaymentResult::success);
         } catch (RuntimeException e) {
             // No answer is not a decline: the charge may have gone through. Leave it for reconcile().

@@ -85,7 +85,7 @@ public class CustomerController {
     @PostMapping("/checkout")
     public String checkout(@AuthenticationPrincipal AppUserDetails user, @RequestParam String idempotencyKey,
             @Valid @ModelAttribute CheckoutRequest payment, RedirectAttributes redirect) {
-        CheckoutResult result = checkoutService.checkout(user.getId(), idempotencyKey, payment.toCard());
+        CheckoutResult result = checkoutService.checkout(user.getId(), idempotencyKey, payment.toPaymentMethod());
         Long orderId = result.order().getId();
         String message;
         if (!result.created()) {

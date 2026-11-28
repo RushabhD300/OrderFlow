@@ -168,6 +168,28 @@ class RestApiTest {
                 .andExpect(jsonPath("$.errors.cardNumber").exists())
                 .andExpect(jsonPath("$.errors.expMonth").exists())
                 .andExpect(jsonPath("$.errors.cvc").exists());
+        // Missing details, or a token mixed with card fields, are both rejected
+        mvc.perform(asAlice(post("/api/v1/checkout")).header("Idempotency-Key", "k").content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.paymentDetailsComplete").exists());
+        mvc.perform(asAlice(post("/api/v1/checkout")).header("Idempotency-Key", "k")
+                .content("{\"paymentMethodId\":\"pm_card_visa\",\"cvc\":\"123\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void checkoutAcceptsAProviderPaymentMethodInsteadOfACard() throws Exception {
+        cartService.addItem(alice.getId(), laptop.getId(), 1);
+
+        mvc.perform(asAlice(post("/api/v1/checkout")).header("Idempotency-Key", "pm-1")
+                .content("{\"paymentMethodId\":\"pm_card_visa\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentStatus").value("PAID"));
+
+        cartService.addItem(alice.getId(), laptop.getId(), 1);
+        mvc.perform(asAlice(post("/api/v1/checkout")).header("Idempotency-Key", "pm-2")
+                .content("{\"paymentMethodId\":\"pm_card_chargeDeclined\"}"))
+                .andExpect(status().isPaymentRequired());
     }
 
     @Test

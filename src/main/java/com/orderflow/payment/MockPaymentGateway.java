@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
  * In-process stand-in for a real provider, using Stripe's test card numbers:
  * 4242 4242 4242 4242 succeeds, 4000 0000 0000 0002 is declined,
  * 4000 0000 0000 9995 fails with insufficient funds. Any other Luhn-valid number succeeds.
+ * Stripe's test PaymentMethod ids work too (pm_card_visa, pm_card_chargeDeclined,
+ * pm_card_chargeDeclinedInsufficientFunds), so the token flow can be exercised without Stripe.
  */
 @Component
 @ConditionalOnProperty(name = "payment.provider", havingValue = "mock", matchIfMissing = true)
@@ -30,7 +32,10 @@ public class MockPaymentGateway implements PaymentGateway {
 
     @Override
     public PaymentResult charge(PaymentRequest request) {
-        return resultsByKey.computeIfAbsent("charge:" + request.idempotencyKey(), k -> evaluate(request.card()));
+        return resultsByKey.computeIfAbsent("charge:" + request.idempotencyKey(), k -> switch (request.method()) {
+            case CardDetails card -> evaluate(card);
+            case ProviderPaymentMethod token -> evaluate(token);
+        });
     }
 
     @Override
@@ -43,6 +48,14 @@ public class MockPaymentGateway implements PaymentGateway {
     public PaymentResult lookup(Long orderId, String idempotencyKey) {
         PaymentResult earlier = resultsByKey.get("charge:" + idempotencyKey);
         return earlier != null ? earlier : PaymentResult.failed("no_charge_found");
+    }
+
+    private static PaymentResult evaluate(ProviderPaymentMethod token) {
+        return switch (token.id()) {
+            case "pm_card_chargeDeclined" -> PaymentResult.failed("card_declined");
+            case "pm_card_chargeDeclinedInsufficientFunds" -> PaymentResult.failed("insufficient_funds");
+            default -> PaymentResult.succeeded("mock_ch_" + UUID.randomUUID());
+        };
     }
 
     private PaymentResult evaluate(CardDetails card) {

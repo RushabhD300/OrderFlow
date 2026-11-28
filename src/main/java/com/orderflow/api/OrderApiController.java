@@ -52,7 +52,7 @@ public class OrderApiController {
     @PostMapping("/api/v1/checkout")
     public ResponseEntity<OrderResponse> checkout(@AuthenticationPrincipal AppUserDetails user,
             @RequestHeader("Idempotency-Key") String idempotencyKey, @Valid @RequestBody CheckoutRequest request) {
-        CheckoutResult result = checkoutService.checkout(user.getId(), idempotencyKey, request.toCard());
+        CheckoutResult result = checkoutService.checkout(user.getId(), idempotencyKey, request.toPaymentMethod());
         HttpStatus status = !result.created() ? HttpStatus.OK
                 : result.order().getPaymentStatus() == PaymentStatus.PAID ? HttpStatus.CREATED : HttpStatus.ACCEPTED;
         return ResponseEntity.status(status).body(OrderResponse.from(result.order()));

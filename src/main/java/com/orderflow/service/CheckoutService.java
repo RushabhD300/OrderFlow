@@ -30,7 +30,7 @@ import com.orderflow.model.Order;
 import com.orderflow.model.OrderItem;
 import com.orderflow.model.PaymentStatus;
 import com.orderflow.model.Product;
-import com.orderflow.payment.CardDetails;
+import com.orderflow.payment.PaymentMethod;
 import com.orderflow.payment.PaymentResult;
 import com.orderflow.repository.CartRepository;
 import com.orderflow.repository.OrderRepository;
@@ -89,11 +89,11 @@ public class CheckoutService {
         this.events = events;
     }
 
-    public CheckoutResult checkout(Long customerId, String idempotencyKey, CardDetails card) {
+    public CheckoutResult checkout(Long customerId, String idempotencyKey, PaymentMethod payment) {
         Timer.Sample sample = metrics.start();
         String outcome = "error";
         try {
-            CheckoutResult result = placeOrder(customerId, idempotencyKey, card);
+            CheckoutResult result = placeOrder(customerId, idempotencyKey, payment);
             outcome = !result.created() ? "replayed"
                     : result.order().getPaymentStatus() == PaymentStatus.PAID ? "paid" : "pending";
             return result;
@@ -111,7 +111,7 @@ public class CheckoutService {
         }
     }
 
-    private CheckoutResult placeOrder(Long customerId, String idempotencyKey, CardDetails card) {
+    private CheckoutResult placeOrder(Long customerId, String idempotencyKey, PaymentMethod payment) {
         String key = requireValidKey(idempotencyKey);
 
         Optional<Order> existing = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key);
@@ -121,7 +121,7 @@ public class CheckoutService {
 
         Reservation reservation;
         try {
-            reservation = transaction.execute(status -> reserve(customerId, key, card));
+            reservation = transaction.execute(status -> reserve(customerId, key, payment));
         } catch (DataIntegrityViolationException e) {
             // A concurrent request with the same key committed first: return its order
             Order winner = orderRepository.findByCustomerIdAndIdempotencyKey(customerId, key)
@@ -129,7 +129,7 @@ public class CheckoutService {
             return replay(winner);
         }
 
-        PaymentResult result = paymentService.charge(reservation.orderId(), reservation.total(), card);
+        PaymentResult result = paymentService.charge(reservation.orderId(), reservation.total(), payment);
         if (result.isUnknown()) {
             // The provider never answered. The stock stays reserved and the order PENDING until a
             // webhook or the reservation sweeper learns the real outcome from the provider.
@@ -186,7 +186,7 @@ public class CheckoutService {
         return transaction.execute(status -> complete(orderId, result));
     }
 
-    private Reservation reserve(Long customerId, String key, CardDetails card) {
+    private Reservation reserve(Long customerId, String key, PaymentMethod payment) {
         Cart cart = cartRepository.findByCustomerId(customerId)
                 .filter(c -> !c.getItems().isEmpty())
                 .orElseThrow(() -> new InvalidRequestException("Your cart is empty. Please add products before checkout."));
@@ -231,7 +231,7 @@ public class CheckoutService {
         // A duplicate idempotency key fails here and rolls back the stock reserved above
         orderRepository.saveAndFlush(order);
 
-        paymentService.startPayment(order, card);
+        paymentService.startPayment(order, payment);
         return new Reservation(order.getId(), total);
     }
 
