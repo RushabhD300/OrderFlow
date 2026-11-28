@@ -10,6 +10,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import io.micrometer.core.instrument.Timer;
 
+import com.orderflow.event.OrderPaidEvent;
 import com.orderflow.exception.InsufficientStockException;
 import com.orderflow.exception.InvalidRequestException;
 import com.orderflow.exception.PaymentFailedException;
@@ -69,11 +71,13 @@ public class CheckoutService {
     private final TransactionTemplate transaction;
     private final Duration reservationTimeout;
     private final CheckoutMetrics metrics;
+    private final ApplicationEventPublisher events;
 
     public CheckoutService(CartRepository cartRepository, ProductRepository productRepository,
             OrderRepository orderRepository, UserRepository userRepository, PaymentService paymentService,
             PlatformTransactionManager transactionManager,
-            @Value("${checkout.reservation-timeout:PT15M}") Duration reservationTimeout, CheckoutMetrics metrics) {
+            @Value("${checkout.reservation-timeout:PT15M}") Duration reservationTimeout, CheckoutMetrics metrics,
+            ApplicationEventPublisher events) {
         this.cartRepository = cartRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
@@ -82,6 +86,7 @@ public class CheckoutService {
         this.transaction = new TransactionTemplate(transactionManager);
         this.reservationTimeout = reservationTimeout;
         this.metrics = metrics;
+        this.events = events;
     }
 
     public CheckoutResult checkout(Long customerId, String idempotencyKey, CardDetails card) {
@@ -212,6 +217,8 @@ public class CheckoutService {
         if (result.success()) {
             order.setPaymentStatus(PaymentStatus.PAID);
             cartRepository.findByCustomerId(customerId).ifPresent(cart -> cart.getItems().clear());
+            // Delivered to listeners only if this transaction commits
+            events.publishEvent(new OrderPaidEvent(orderId));
         } else {
             order.setPaymentStatus(PaymentStatus.FAILED);
             order.setDeliveryStatus(DeliveryStatus.CANCELLED);

@@ -13,6 +13,7 @@ import java.util.Optional;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
@@ -42,7 +43,7 @@ class CheckoutServiceTest {
         checkoutService = new CheckoutService(mock(CartRepository.class), mock(ProductRepository.class),
                 orderRepository, mock(UserRepository.class), paymentService,
                 mock(PlatformTransactionManager.class), Duration.ofMinutes(15),
-                new CheckoutMetrics(new SimpleMeterRegistry()));
+                new CheckoutMetrics(new SimpleMeterRegistry()), mock(ApplicationEventPublisher.class));
     }
 
     @ParameterizedTest
