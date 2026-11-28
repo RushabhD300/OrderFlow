@@ -28,6 +28,51 @@ integration, load tests and CI on real MySQL.
 - **Five correctness bugs found and fixed, each with a regression test.** Three surfaced only on real MySQL
   or under k6 load; two came from code review. See [Engineering decisions](#engineering-decisions).
 
+## Proof
+
+Screenshots of the actual runs behind the numbers above, so you can check them rather than take them on trust.
+
+### Tests: 105 backend, 0 failures
+
+<img src="docs/images/tests-backend.png" alt="./mvnw verify: 105 tests, 0 failures, BUILD SUCCESS" width="80%">
+
+`./mvnw verify` on 2026-11-28. Look for `CheckoutIntegrationTest` (concurrent buyers and double-submits),
+`PaymentRecoveryTest` (timeouts and the sweeper) and `StripePaymentGatewayTest` (the real Stripe SDK against a
+local stub).
+
+### Coverage: 88.8% of lines, 79.7% of branches
+
+<img src="docs/images/coverage.png" alt="JaCoCo report: 141 of 1,258 lines missed, 71 of 349 branches missed" width="100%">
+
+The JaCoCo report from the same run, with nothing excluded. The checkout logic in `service` has 95% of its lines
+covered. The weakest package is `web` (76%), mostly the JSP controllers' error branches.
+
+### Front-end tests: 21 passing
+
+<img src="docs/images/tests-frontend.png" alt="Vitest: 6 files, 21 tests passed" width="80%">
+
+### Flash sale: 500 buyers, 100 units, every buyer double-clicks Pay
+
+<img src="docs/images/k6-flash-sale.png" alt="k6 flash sale output: 100 sold, 100 paid orders, 100 charges, all thresholds count==0" width="80%">
+
+Real k6 output (the progress lines are cut). The first highlighted line is read back from the server after the
+run: units sold, paid orders and successful charges all equal the stock. The four thresholds fail the run if a
+single unit is oversold, a buyer gets two orders, or a double-click gets two different answers.
+
+### Catalog: 4.4× the throughput with the cache
+
+<img src="docs/images/k6-catalog.png" alt="Bar chart: 19,473 vs 4,450 requests per second; p95 7.0 vs 23.1 ms" width="100%">
+
+Drawn from the k6 summary files of the two runs in [load-tests/README.md](load-tests/README.md).
+
+### CI: green on every push
+
+<img src="docs/images/ci-run.png" alt="GitHub Actions run: tests on MySQL, frontend, Docker image and deploy jobs all green" width="100%">
+
+The workflow run for the latest merge to `main`. Tests run on MySQL 8.4 through Testcontainers, and the image
+build only starts once both test jobs pass. The deploy job is green because it skips itself until the Render
+deploy hook is configured; the app isn't hosted yet.
+
 ## Architecture
 
 ```mermaid
@@ -126,7 +171,8 @@ checkout never reads the cache.
 ## Performance
 
 Measured with k6 on MySQL 9.7. The app, the database and k6 shared one Apple M3 laptop, so treat absolute
-numbers as a floor. Full method and runs are in [load-tests/README.md](load-tests/README.md).
+numbers as a floor. Full method and runs are in [load-tests/README.md](load-tests/README.md); the raw k6
+output is under [Proof](#proof).
 
 | Scenario | Result |
 | --- | --- |
