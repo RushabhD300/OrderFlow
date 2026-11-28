@@ -65,6 +65,14 @@ single unit is oversold, a buyer gets two orders, or a double-click gets two dif
 
 Drawn from the k6 summary files of the two runs in [load-tests/README.md](load-tests/README.md).
 
+### CI: green on every push
+
+<img src="docs/images/ci-run.png" alt="GitHub Actions run: tests on MySQL, frontend, Docker image and deploy jobs all green" width="100%">
+
+The workflow run for the latest merge to `main`. Tests run on MySQL 8.4 through Testcontainers, and the image
+build only starts once both test jobs pass. The deploy job is green because it skips itself until the Render
+deploy hook is configured; the app isn't hosted yet.
+
 ## Architecture
 
 ```mermaid
